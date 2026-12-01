@@ -620,9 +620,6 @@ void CMainGui::SetStatusText(int Panel, const wchar_t * Text)
     }
     wchar_t * Msg = Message[Panel];
 
-    // The frame rate display sets the same text again every second. Leave the
-    // status bar alone unless the text changed, so it isn't repainted next to
-    // the video plugin's swap chain for nothing.
     if (wcsncmp(Msg, Text, (sizeof(Message[0]) / sizeof(Message[0][0])) - 1) == 0)
     {
         return;
