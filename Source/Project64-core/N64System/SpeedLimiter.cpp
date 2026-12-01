@@ -152,11 +152,6 @@ void CSpeedLimiter::WaitUntil(int64_t Deadline)
 #endif
 }
 
-// Time is the frame's slot in the schedule, not the moment the thread woke up
-// for it. A frame that is on schedule is counted at its deadline, so the
-// fraction of a millisecond the timer overslept by at either end of the
-// window doesn't show up as 59.9x frames per second; only a restarted
-// schedule, which is time the game really lost, moves the count.
 bool CSpeedLimiter::CountFrame(int64_t Time, uint32_t * const FrameRate, uint32_t * const FrameRateFraction)
 {
     if (m_FpsWindowStart == 0)
