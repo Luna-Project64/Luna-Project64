@@ -72,19 +72,12 @@ void CN64System::CloseCpu()
             return;
         }
     }
-    // If the emulation thread never got back to its dispatcher (e.g. the guest is wedged in a
-    // linked-block loop), deleting the CThread terminates it before it reaches the
-    // m_Plugins->RomClosed() at the end of StartEmulation. Plugins that run their own threads
-    // against our registers would then keep going after this system is deleted; AziAudio's
-    // DirectSound thread dereferences AudioInfo.AI_CONTROL_REG and crashes on the freed memory.
     bool threadKilled = hThread != nullptr && hThread->isRunning();
     CpuStopped();
     WriteTrace(TraceN64System, TraceDebug, "Deleting thread object");
     delete hThread;
-    if (threadKilled && m_Plugins != nullptr && m_Plugins->Audio() != nullptr)
+    if (threadKilled)
     {
-        // Only the audio plugin: it is safe to close from this thread, whereas the graphics
-        // plugin's close path needs the GL context the killed thread was using.
         WriteTrace(TraceN64System, TraceWarning, "Emulation thread was terminated, closing audio plugin");
         m_Plugins->Audio()->RomClose(m_Plugins->MainWindow());
     }
