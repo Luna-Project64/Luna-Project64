@@ -1,6 +1,7 @@
 #pragma once
 #include <Common/CriticalSection.h>
 #include <stdint.h>
+#include <string>
 
 // Reads a few Super Mario 64 globals from RDRAM so the UI can attribute play
 // time to individual stars. Only hacks built on the vanilla US engine are
@@ -27,15 +28,32 @@ public:
     static void RomOpened(const uint8_t * Rom, uint32_t RomSize);
     static void OnViRefresh(const uint8_t * Rdram, uint32_t RdramSize);
 
+    // Course and act names as the hack shows them (UTF-8). Course[0] (castle) is
+    // always empty, Act[] holds the 6 star select names of courses 1..15.
+    struct Names
+    {
+        std::string Course[CourseCount];
+        std::string Act[16][6];
+    };
+
     // Any thread
     static bool Supported(void);
     static Snapshot GetSnapshot(void);
+    static bool GetNames(Names & Out);
+
+    // Exposed for tests: decode SM64 text at Addr in RDRAM
+    static std::string DecodeText(const uint8_t * Rdram, uint32_t RdramSize, uint32_t Addr);
 
 private:
     enum
     {
         SampleEveryVi = 30,
     };
+
+    static bool ReadNames(const uint8_t * Rdram, uint32_t RdramSize, Names & Out);
+
+    static bool m_HaveNames;
+    static Names m_Names;
 
     static CriticalSection m_CS;
     static bool m_Supported;
