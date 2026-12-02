@@ -20,6 +20,7 @@
 #include "SpeedLimiter.h"
 
 #include <optional>
+#include <unordered_map>
 
 typedef std::list<SystemEvent>   EVENT_LIST;
 
@@ -135,6 +136,13 @@ private:
 
     void StateSaverThread();
 
+    // Savestates already read or written this session, kept in memory so a
+    // reload skips the disk and the decompression.
+    std::shared_ptr<MemoryState> FindCachedState(const std::string & SaveFile);
+    void CacheState(const std::string & SaveFile, const std::shared_ptr<MemoryState> & State);
+    void CacheStateLocked(const std::string & SaveFile, const std::shared_ptr<MemoryState> & State, int64_t WriteTime, uint64_t FileSize);
+    bool StateMatchesRom(const MemoryState & State) const;
+
     CPlugins      * const m_Plugins;  // The plugin container
     CPlugins      * m_SyncPlugins;
     CN64System    * m_SyncCPU;
@@ -192,6 +200,20 @@ private:
     bool m_Active = true;
     std::map<std::string, MemState> m_States;
     std::optional<std::thread> m_SaverThread;
+
+    // Keyed by save file like m_States, most recently used first. Each entry
+    // remembers the file's write time and size when it was cached and is
+    // only used while the file still matches. Guarded by m_StatesMutex.
+    struct CachedState
+    {
+        std::string SaveFile;
+        std::shared_ptr<MemoryState> State;
+        int64_t WriteTime;
+        uint64_t FileSize;
+    };
+    enum { MaxCachedStates = 4 };
+    std::list<CachedState> m_StateCache;
+    std::unordered_map<std::string, std::list<CachedState>::iterator> m_StateCacheIndex;
 
     // invoked when there is any jobs to be written from m_States to disk
     std::condition_variable m_SaverCV;
