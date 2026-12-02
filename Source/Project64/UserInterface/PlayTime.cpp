@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "PlayTime.h"
 #include <Common/IniFile.h>
+#include <Project64-core/N64System/Sm64Probe.h>
 #include <time.h>
 
 CPlayTime & CPlayTime::Get(void)
@@ -18,9 +19,9 @@ CPlayTime::CPlayTime(void) :
 {
 }
 
-std::string CPlayTime::IniFileName(void)
+std::string CPlayTime::IniFileName(const char * FileName)
 {
-    CPath IniFile(CPath(g_Settings->LoadStringVal(SupportFile_Settings).c_str()).GetDriveDirectory().c_str(), "PlayTime.ini");
+    CPath IniFile(CPath(g_Settings->LoadStringVal(SupportFile_Settings).c_str()).GetDriveDirectory().c_str(), FileName);
     return (const std::string &)IniFile;
 }
 
@@ -39,7 +40,57 @@ void CPlayTime::Start(void)
     {
         CGuard Guard(m_CS);
         m_Stats.clear();
-        CIniFile Ini(IniFileName().c_str(), false, true);
+        m_CourseTimes.clear();
+        CIniFile CourseIni(IniFileName("CourseTime.ini").c_str(), false, true);
+        std::vector<std::string> CourseSections = CourseIni.GetVectorOfSectionsSorted();
+        for (size_t i = 0; i < CourseSections.size(); i++)
+        {
+            CIniFileBase::KeyValueData Data;
+            CourseIni.GetKeyValueData(CourseSections[i].c_str(), Data);
+            CourseTimeMap & Courses = m_CourseTimes[CourseSections[i]];
+            for (CIniFileBase::KeyValueData::const_iterator itr = Data.begin(); itr != Data.end(); itr++)
+            {
+                int Course = 0;
+                uint32_t Seconds = 0;
+                if (sscanf(itr->first.c_str(), "C%d", &Course) == 1 && Course >= 0 && Course < CSm64Probe::CourseCount &&
+                    sscanf(itr->second.c_str(), "%u", &Seconds) == 1 && Seconds != 0)
+                {
+                    Courses[Course] = Seconds;
+                }
+            }
+        }
+
+        // Older versions kept time per star in StarTime.ini ("C05 S2", "C19 Any", values
+        // "seconds" or "seconds,grabs,first"). Games not in CourseTime.ini yet get their
+        // star times added up per course; the old file is left as it is.
+        CIniFile StarIni(IniFileName("StarTime.ini").c_str(), false, true);
+        std::vector<std::string> StarSections = StarIni.GetVectorOfSectionsSorted();
+        for (size_t i = 0; i < StarSections.size(); i++)
+        {
+            if (m_CourseTimes.find(StarSections[i]) != m_CourseTimes.end())
+            {
+                continue;
+            }
+            CIniFileBase::KeyValueData Data;
+            StarIni.GetKeyValueData(StarSections[i].c_str(), Data);
+            CourseTimeMap Courses;
+            for (CIniFileBase::KeyValueData::const_iterator itr = Data.begin(); itr != Data.end(); itr++)
+            {
+                int Course = 0;
+                uint32_t Seconds = 0;
+                if (sscanf(itr->first.c_str(), "C%d", &Course) == 1 && Course >= 0 && Course < CSm64Probe::CourseCount &&
+                    sscanf(itr->second.c_str(), "%u", &Seconds) == 1 && Seconds != 0)
+                {
+                    Courses[Course] += Seconds;
+                }
+            }
+            if (!Courses.empty())
+            {
+                m_CourseTimes[StarSections[i]] = Courses;
+            }
+        }
+
+        CIniFile Ini(IniFileName("PlayTime.ini").c_str(), false, true);
         std::vector<std::string> Sections = Ini.GetVectorOfSectionsSorted();
         for (size_t i = 0; i < Sections.size(); i++)
         {
@@ -91,6 +142,27 @@ CPlayTime::GameStatsMap CPlayTime::GetAllStats(void)
 {
     CGuard Guard(m_CS);
     return m_Stats;
+}
+
+CPlayTime::CourseTimeMap CPlayTime::GetCourseTimes(const std::string & Key)
+{
+    CGuard Guard(m_CS);
+    std::map<std::string, CourseTimeMap>::const_iterator itr = m_CourseTimes.find(Key);
+    return itr != m_CourseTimes.end() ? itr->second : CourseTimeMap();
+}
+
+void CPlayTime::TrackCourse(uint32_t Seconds)
+{
+    // Called with m_CS held, after Seconds were added to the current session
+    if (!CSm64Probe::Supported())
+    {
+        return;
+    }
+    CSm64Probe::Snapshot Snapshot = CSm64Probe::GetSnapshot();
+    if (Snapshot.Valid && GetTickCount64() - Snapshot.TimeMs < 2000 && Snapshot.Course >= 0 && Snapshot.Course < CSm64Probe::CourseCount)
+    {
+        m_CourseTimes[m_SessionKey][Snapshot.Course] += Seconds;
+    }
 }
 
 std::string CPlayTime::RomKey(uint32_t CRC1, uint32_t CRC2, uint8_t Country)
@@ -213,6 +285,7 @@ void CPlayTime::ThreadProc(void)
         itr->second.LastPlayed = TimeNow;
         m_SessionSeconds += Seconds;
         m_UnflushedSeconds += Seconds;
+        TrackCourse(Seconds);
         if (m_UnflushedSeconds >= FlushIntervalSeconds)
         {
             Flush();
@@ -260,7 +333,19 @@ void CPlayTime::Flush(void)
 
     const char * Section = itr->first.c_str();
     const GameStats & Stats = itr->second;
-    CIniFile Ini(IniFileName().c_str());
+    std::map<std::string, CourseTimeMap>::const_iterator Courses = m_CourseTimes.find(m_SessionKey);
+    if (Courses != m_CourseTimes.end() && !Courses->second.empty())
+    {
+        CIniFile CourseIni(IniFileName("CourseTime.ini").c_str());
+        CourseIni.SetAutoFlush(false);
+        for (CourseTimeMap::const_iterator Course = Courses->second.begin(); Course != Courses->second.end(); Course++)
+        {
+            CourseIni.SaveString(Section, stdstr_f("C%02d", Course->first).c_str(), stdstr_f("%u", Course->second).c_str());
+        }
+        CourseIni.FlushChanges();
+    }
+
+    CIniFile Ini(IniFileName("PlayTime.ini").c_str());
     Ini.SetAutoFlush(false);
     Ini.SaveString(Section, "Name", Stats.Name.c_str());
     Ini.SaveString(Section, "Play Time", stdstr_f("%u", Stats.Seconds).c_str());
