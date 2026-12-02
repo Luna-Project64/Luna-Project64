@@ -20,6 +20,7 @@
 #include <float.h>
 #include <time.h>
 
+#include <filesystem>
 #include <sstream>
 
 #ifdef RETROACHIEVEMENTS
@@ -28,6 +29,34 @@
 #endif
 
 #pragma warning(disable : 4355) // Disable 'this' : used in base member initializer list
+
+// Identifies a savestate file's current contents well enough to tell whether
+// an in-memory copy of it is still the same state.
+static bool StateFileStamp(const char * File, int64_t & WriteTime, uint64_t & FileSize)
+{
+    std::error_code Error;
+    std::filesystem::file_time_type Time = std::filesystem::last_write_time(File, Error);
+    if (Error)
+    {
+        return false;
+    }
+    uintmax_t Size = std::filesystem::file_size(File, Error);
+    if (Error)
+    {
+        return false;
+    }
+    WriteTime = Time.time_since_epoch().count();
+    FileSize = Size;
+    return true;
+}
+
+// The zip a savestate is written to, named the same way SaveState names it
+static CPath StateZipFile(const std::string & SaveFile)
+{
+    CPath ZipFile(SaveFile);
+    ZipFile.SetNameExtension(stdstr_f("%s.zip", ZipFile.GetNameExtension().c_str()).c_str());
+    return ZipFile;
+}
 
 CN64System::CN64System(CPlugins * Plugins, uint32_t randomizer_seed, bool SavesReadOnly, bool SyncSystem) :
     CSystemEvents(this, Plugins),
@@ -2121,6 +2150,32 @@ bool CN64System::LoadState()
         }
     }
 
+    // A state that has already been read or written this session loads
+    // straight from memory. The first load of a slot from disk goes through
+    // the same in-memory path and leaves the state cached for the next one.
+    if (m_SaverThread && g_Settings->LoadDword(Setting_AutoZipInstantSave))
+    {
+        state = FindCachedState(FileName);
+        if (!state && ZipFileName.Exists())
+        {
+            state = MemoryState::Load(ZipFileName, SaveID_0, SaveID_2);
+            if (state && StateMatchesRom(*state))
+            {
+                CacheState(FileName, state);
+            }
+            else
+            {
+                // Leave anything unusual, including a header mismatch the
+                // user should be asked about, to the regular loader
+                state = nullptr;
+            }
+        }
+        if (state && LoadState(ZipFileName, state))
+        {
+            return true;
+        }
+    }
+
     if (g_Settings->LoadDword(Setting_AutoZipInstantSave))
     {
         FileName = ZipFileName;
@@ -2858,6 +2913,9 @@ void CN64System::StateSaverThread()
 
         lck.unlock();
         StateInfo.State->store(SaveFile, StateInfo.ExtraInfo);
+        int64_t WriteTime = 0;
+        uint64_t FileSize = 0;
+        bool Stamped = StateFileStamp(StateZipFile(SaveFile), WriteTime, FileSize);
         lck.lock();
 
         auto it = m_States.find(SaveFile);
@@ -2865,9 +2923,96 @@ void CN64System::StateSaverThread()
         {
             if (it->second.State == StateInfo.State)
             {
+                // Keep the state for reloads now that it matches the file
+                if (Stamped)
+                {
+                    CacheStateLocked(SaveFile, StateInfo.State, WriteTime, FileSize);
+                }
                 m_States.erase(SaveFile);
                 m_ThrollingCV.notify_one();
             }
         }
     }
+}
+
+std::shared_ptr<MemoryState> CN64System::FindCachedState(const std::string & SaveFile)
+{
+    std::shared_ptr<MemoryState> State;
+    int64_t WriteTime = 0;
+    uint64_t FileSize = 0;
+    {
+        std::lock_guard<std::mutex> lck(m_StatesMutex);
+        auto it = m_StateCacheIndex.find(SaveFile);
+        if (it == m_StateCacheIndex.end())
+        {
+            return nullptr;
+        }
+        m_StateCache.splice(m_StateCache.begin(), m_StateCache, it->second);
+        State = it->second->State;
+        WriteTime = it->second->WriteTime;
+        FileSize = it->second->FileSize;
+    }
+
+    int64_t CurrentWriteTime = 0;
+    uint64_t CurrentFileSize = 0;
+    if (StateFileStamp(StateZipFile(SaveFile), CurrentWriteTime, CurrentFileSize) && CurrentWriteTime == WriteTime && CurrentFileSize == FileSize)
+    {
+        return State;
+    }
+
+    // The file was replaced or removed behind our back; the copy is stale
+    std::lock_guard<std::mutex> lck(m_StatesMutex);
+    auto it = m_StateCacheIndex.find(SaveFile);
+    if (it != m_StateCacheIndex.end() && it->second->State == State)
+    {
+        m_StateCache.erase(it->second);
+        m_StateCacheIndex.erase(it);
+    }
+    return nullptr;
+}
+
+void CN64System::CacheState(const std::string & SaveFile, const std::shared_ptr<MemoryState> & State)
+{
+    int64_t WriteTime = 0;
+    uint64_t FileSize = 0;
+    if (!StateFileStamp(StateZipFile(SaveFile), WriteTime, FileSize))
+    {
+        return;
+    }
+    std::lock_guard<std::mutex> lck(m_StatesMutex);
+    CacheStateLocked(SaveFile, State, WriteTime, FileSize);
+}
+
+void CN64System::CacheStateLocked(const std::string & SaveFile, const std::shared_ptr<MemoryState> & State, int64_t WriteTime, uint64_t FileSize)
+{
+    auto it = m_StateCacheIndex.find(SaveFile);
+    if (it != m_StateCacheIndex.end())
+    {
+        m_StateCache.splice(m_StateCache.begin(), m_StateCache, it->second);
+    }
+    else
+    {
+        m_StateCache.push_front(CachedState{ SaveFile });
+        m_StateCacheIndex[SaveFile] = m_StateCache.begin();
+    }
+    CachedState & Entry = m_StateCache.front();
+    Entry.State = State;
+    Entry.WriteTime = WriteTime;
+    Entry.FileSize = FileSize;
+
+    if (m_StateCache.size() > MaxCachedStates)
+    {
+        m_StateCacheIndex.erase(m_StateCache.back().SaveFile);
+        m_StateCache.pop_back();
+    }
+}
+
+bool CN64System::StateMatchesRom(const MemoryState & State) const
+{
+    if (g_Settings->LoadBool(Setting_EnableDisk) && g_Disk)
+    {
+        return memcmp(State.RomData, &g_Rom->GetRomAddress()[0x10], 0x20) == 0 &&
+            memcmp(&State.RomData[0x20], g_Disk->GetDiskAddressID(), 0x20) == 0;
+    }
+    return memcmp(State.RomData, g_Rom->GetRomAddress(), 0x40) == 0;
 }
