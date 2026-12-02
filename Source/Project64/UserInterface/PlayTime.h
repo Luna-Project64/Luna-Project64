@@ -23,6 +23,13 @@ public:
     };
     typedef std::map<std::string, GameStats> GameStatsMap;
 
+    // SM64 hacks only: seconds spent in each course (practice and savestate loads
+    // included). Which star the player is going for can't be known, so time isn't
+    // split per star.
+    typedef std::map<int, uint32_t> CourseTimeMap; // Key: course number (0 = castle)
+
+    CourseTimeMap GetCourseTimes(const std::string & Key);
+
     static CPlayTime & Get(void);
 
     void Start(void);
@@ -51,10 +58,12 @@ private:
     void BeginSession(void);
     void EndSession(void);
     void Flush(void);
-    std::string IniFileName(void);
+    void TrackCourse(uint32_t Seconds);
+    std::string IniFileName(const char * FileName);
 
     CriticalSection m_CS;
     GameStatsMap m_Stats;
+    std::map<std::string, CourseTimeMap> m_CourseTimes;
     HANDLE m_Thread;
     HANDLE m_StopEvent;
 
