@@ -7,6 +7,7 @@ CStarTimesDlg::CStarTimesDlg(const std::string & GameKey, const std::string & Ga
     m_SortColumn(Column_Course),
     m_SortAscending(true)
 {
+    m_HaveNames = CPlayTime::Get().GetStarNames(GameKey, m_Names);
 }
 
 std::wstring CStarTimesDlg::CourseName(int Course)
@@ -17,6 +18,18 @@ std::wstring CStarTimesDlg::CourseName(int Course)
     if (Course <= 18) { return stdstr_f("Bowser %d", Course - 15).ToUTF16(); }
     if (Course <= 24) { return stdstr_f("Secret %d", Course - 18).ToUTF16(); }
     return L"Ending";
+}
+
+std::wstring CStarTimesDlg::DisplayCourse(int Course)
+{
+    // Prefer the hack's own name, keep the slot number so rows still line up with the game
+    if (!m_HaveNames || Course <= 0 || Course >= CSm64Probe::CourseCount || m_Names.Course[Course].empty())
+    {
+        return CourseName(Course);
+    }
+    std::string Name = Course <= 15 ? stdstr_f("%d \xC2\xB7 ", Course) : std::string();
+    Name += m_Names.Course[Course];
+    return stdstr(Name).ToUTF16();
 }
 
 LRESULT CStarTimesDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL & /*bHandled*/)
@@ -55,7 +68,7 @@ LRESULT CStarTimesDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
         Summary = L"Tracked: " + CPlayTime::FormatDuration(TotalSeconds) + L", practice included.";
         if (MostTime != nullptr)
         {
-            Summary += L"     Most time: " + CourseName(MostTime->Course) + L" (" + CPlayTime::FormatDuration(MostTime->Seconds) + L")";
+            Summary += L"     Most time: " + DisplayCourse(MostTime->Course) + L" (" + CPlayTime::FormatDuration(MostTime->Seconds) + L")";
         }
     }
     GetDlgItem(IDC_STARS_SUMMARY).SetWindowText(Summary.c_str());
@@ -71,7 +84,7 @@ LRESULT CStarTimesDlg::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
     for (size_t i = 0; i < m_Rows.size(); i++)
     {
         const Row & r = m_Rows[i];
-        int Item = m_List.InsertItem(LVIF_TEXT | LVIF_PARAM, (int)i, CourseName(r.Course).c_str(), 0, 0, 0, (LPARAM)i);
+        int Item = m_List.InsertItem(LVIF_TEXT | LVIF_PARAM, (int)i, DisplayCourse(r.Course).c_str(), 0, 0, 0, (LPARAM)i);
         m_List.SetItemText(Item, Column_Time, CPlayTime::FormatDuration(r.Seconds).c_str());
     }
     m_List.SortItems(CompareItems, (LPARAM)this);
