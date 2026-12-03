@@ -3,7 +3,9 @@
 #include <string>
 #include <Project64-core/N64System/Enhancement/Enhancement.h>
 
+#ifndef DOWS
 #include <msvcrt/mbstring.h>
+#endif
 
 struct EnhancementItemList_compare
 {
