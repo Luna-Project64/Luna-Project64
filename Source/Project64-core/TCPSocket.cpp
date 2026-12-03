@@ -26,7 +26,16 @@ Removed nall references and weird C++ style by aglab2
 #include <memory>
 #include <thread>
 
+#ifndef DOWS
 #include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 
 struct sockaddr_in;
 struct sockaddr_in6;
@@ -44,20 +53,49 @@ namespace {
     bool socketSetBlockingMode(int32_t socket, bool isBlocking)
     {
         if (socket < 0)return false;
+#ifndef DOWS
         u_long state = isBlocking ? 0 : 1;
         return ioctlsocket(socket, FIONBIO, &state) == NO_ERROR;
+#else
+        int flags = fcntl(socket, F_GETFL, 0);
+        if (flags < 0)return false;
+        if (isBlocking) {
+            flags &= ~O_NONBLOCK;
+        }
+        else {
+            flags |= O_NONBLOCK;
+        }
+        return fcntl(socket, F_SETFL, flags) == 0;
+#endif
     }
 
     auto socketShutdown(int32_t socket)
     {
         if (socket < 0)return;
+#ifndef DOWS
         ::shutdown(socket, SD_BOTH);
+#else
+        ::shutdown(socket, SHUT_RDWR);
+#endif
     }
 
     auto socketClose(int32_t socket)
     {
         if (socket < 0)return;
+#ifndef DOWS
         ::closesocket(socket);
+#else
+        ::close(socket);
+#endif
+    }
+
+    bool socketRecvTimedOut()
+    {
+#ifndef DOWS
+        return WSAGetLastError() == WSAETIMEDOUT;
+#else
+        return errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
     }
 }
 
@@ -88,11 +126,21 @@ namespace TCP
                     setsockopt(fdServer, IPPROTO_TCP, TCP_NODELAY, &valueOn, sizeof(int32_t));
 
                     if (!socketSetBlockingMode(fdServer, true)) {
+#ifndef DOWS
                         OutputDebugStringA("TCP: failed to set to blocking mode!\n");
+#else
+                        printf("TCP: failed to set to blocking mode!\n");
+#endif
                     }
 
+#ifndef DOWS
                     DWORD rcvTimeMs = 1000 * RECEIVE_TIMEOUT_SEC;
                     setsockopt(fdServer, SOL_SOCKET, SO_RCVTIMEO, (const char*)&rcvTimeMs, sizeof(rcvTimeMs));
+#else
+                    timeval rcvTime{};
+                    rcvTime.tv_sec = RECEIVE_TIMEOUT_SEC;
+                    setsockopt(fdServer, SOL_SOCKET, SO_RCVTIMEO, &rcvTime, sizeof(rcvTime));
+#endif
                 }
 
                 int32_t bindRes;
@@ -227,7 +275,7 @@ namespace TCP
                         disconnectClient();
                     }
                     else {
-                        if (WSAGetLastError() != WSAETIMEDOUT) {
+                        if (!socketRecvTimedOut()) {
                             printf("TCP server: error receiving data from client: %s\n", strerror(errno));
                             disconnectClient();
                         }

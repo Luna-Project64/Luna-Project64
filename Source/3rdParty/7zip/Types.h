@@ -6,9 +6,9 @@
 
 #include <stddef.h>
 
-#ifdef _WIN32
+// #ifdef _WIN32
 #include <windows.h>
-#endif
+// #endif
 
 #ifndef EXTERN_C_BEGIN
 #ifdef __cplusplus

@@ -4,6 +4,9 @@
 #ifdef _WIN32
 #include <Windows.h>
 #endif
+#include "Platform.h"
+#include <string.h>
+#include <stdint.h>
 
 stdstr::stdstr()
 {
@@ -195,7 +198,7 @@ stdstr & stdstr::Trim(const char * chars2remove)
     return *this;
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 stdstr & stdstr::FromUTF16(const wchar_t * UTF16Source, bool * bSuccess)
 {
     bool bConverted = false;

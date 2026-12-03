@@ -14,6 +14,23 @@
 #include <stdio.h>
 #include <Common/MemoryManagement.h>
 
+#ifdef DOWS
+static inline uint32_t _byteswap_ulong(DWORD v)
+{
+    return __builtin_bswap32(v);
+}
+
+static inline uint64_t _byteswap_uint64(uint64_t v)
+{
+    return __builtin_bswap64(v);
+}
+
+static inline uint16_t _byteswap_ushort(uint16_t v)
+{
+    return __builtin_bswap16(v);
+}
+#endif
+
 uint8_t * CMipsMemoryVM::m_Reserve1 = nullptr;
 uint8_t * CMipsMemoryVM::m_Reserve2 = nullptr;
 uint32_t CMipsMemoryVM::m_MemLookupAddress = 0;

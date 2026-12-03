@@ -110,7 +110,7 @@ bool CRSP_Plugin::Initiate(CPlugins * Plugins, CN64System * System)
 
         RSP_INFO_1_3 Info = { 0 };
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
         Info.hInst = (Plugins != nullptr && Plugins->MainWindow() != nullptr) ? Plugins->MainWindow()->GetModuleInstance() : nullptr;
 #else
         Info.hInst = nullptr;
@@ -249,7 +249,7 @@ bool CRSP_Plugin::Initiate(CPlugins * Plugins, CN64System * System)
 
         RSP_INFO_1_1 Info = { 0 };
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
         Info.hInst = (Plugins != nullptr && Plugins->MainWindow() != nullptr) ? Plugins->MainWindow()->GetModuleInstance() : nullptr;
 #else
         Info.hInst = nullptr;

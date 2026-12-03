@@ -751,11 +751,13 @@ public:
 		return ::CopyIcon(m_hIcon);
 	}
 
+#if 0
 	HICON DuplicateIcon()
 	{
 		ATLASSERT(m_hIcon != NULL);
 		return ::DuplicateIcon(NULL, m_hIcon);
 	}
+#endif
 
 	BOOL DrawIcon(HDC hDC, int x, int y)
 	{

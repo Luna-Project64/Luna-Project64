@@ -37,18 +37,21 @@ const char * const DIR_DOUBLEDELIM = "\\\\";
 const char DIRECTORY_DELIMITER = '\\';
 const char DIRECTORY_DELIMITER2 = '/';
 #else
+#ifdef DOWS
+const char DRIVE_DELIMITER = ':';
+#endif
 const char * const DIR_DOUBLEDELIM = "//";
 const char DIRECTORY_DELIMITER = '/';
 const char DIRECTORY_DELIMITER2 = '\\';
 #endif
 const char EXTENSION_DELIMITER = '.';
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 void * CPath::m_hInst = nullptr;
 #endif
 
 // Helpers
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 void CPath::SethInst(void * hInst)
 {
     m_hInst = hInst;
@@ -252,7 +255,7 @@ CPath::CPath(DIR_CURRENT_DIRECTORY /*sdt*/, const char * NameExten)
     if (NameExten) { SetNameExtension(NameExten); }
 }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 CPath::CPath(DIR_MODULE_DIRECTORY /*sdt*/, const char * NameExten)
 {
     // The directory where the executable of this app is
@@ -405,7 +408,7 @@ void CPath::GetComponents(std::string* pDirectory, std::string* pName, std::stri
 
 // Task: Get drive and directory from path
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 void CPath::GetDriveDirectory(std::string& rDriveDirectory) const
 {
     std::string Drive;
@@ -869,7 +872,7 @@ void CPath::CurrentDirectory()
 
 // Task: Set path to the name of specified module
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 void CPath::Module(void * hInstance)
 {
     char buff_path[MAX_PATH];

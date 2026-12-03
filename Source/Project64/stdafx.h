@@ -16,7 +16,7 @@
 #include "Support.h"
 #include <windows.h>
 #include <mmsystem.h>
-#include <Aclapi.h>
+// #include <Aclapi.h>
 
-#include <Project64-core/3rdParty/Zip.h>
+#include <Project64-core/3rdParty/zip.h>
 #include <Project64-core/3rdParty/7zip.h>

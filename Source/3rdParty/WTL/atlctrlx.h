@@ -3291,7 +3291,7 @@ public:
 		
 		USES_CONVERSION;
 		HRESULT hRet = E_FAIL;
-		long lRet = 0;
+		LONG lRet = 0;
 		if (FAILED(hRet = ::VarI4FromStr((LPOLESTR)T2COLE(lpstr), LANG_USER_DEFAULT, LOCALE_NOUSEROVERRIDE, &lRet)))
 		{
 			ATLTRACE2(atlTraceUI, 0, _T("VarI4FromStr failed with result of 0x%8.8X\n"), hRet);

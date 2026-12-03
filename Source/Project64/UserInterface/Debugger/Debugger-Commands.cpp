@@ -7,7 +7,7 @@
 #include "Assembler.h"
 #include "OpInfo.h"
 
-#include <Project64-core/N64System/Mips/OpCodeName.h>
+#include <Project64-core/N64System/Mips/OpcodeName.h>
 #include <Project64-core/GDBServer.h>
 #include <Project64-core/NumConv.h>
 

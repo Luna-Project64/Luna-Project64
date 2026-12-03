@@ -88,7 +88,7 @@ bool CAudioPlugin::Initiate(CN64System * System, RenderWindow * Window)
 
     AUDIO_INFO Info = { 0 };
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     Info.hwnd = Window ? Window->GetWindowHandle() : nullptr;
     Info.hinst = Window ? Window->GetModuleInstance() : nullptr;
 #else

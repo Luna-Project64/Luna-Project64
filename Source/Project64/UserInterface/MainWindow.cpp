@@ -10,7 +10,9 @@
 #include <Common/WinEscape.h>
 
 #include "DarkModeUtils.h"
+#ifndef DOWS
 #include "dwmapi.h"
+#endif
 
 #ifdef RETROACHIEVEMENTS
 #include <Project64-core/RetroAchievements.h>
@@ -1140,11 +1142,13 @@ LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, DWORD uMsg, DWORD wParam, DWO
                             }
                         }
                     }
+#ifdef RETROACHIEVEMENTS
                     else if (LOWORD(wParam) >= IDM_RA_MENUSTART && LOWORD(wParam) < IDM_RA_MENUEND)
                     {
                         RA_InvokeDialog(LOWORD(wParam));
                         return 0;
                     }
+#endif
                     else if (_this->m_Menu->ProcessMessage(hWnd, HIWORD(wParam), LOWORD(wParam), lParam))
                     {
                         return true;

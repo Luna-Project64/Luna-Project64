@@ -97,7 +97,7 @@ class CGfxPlugin; class CAudioPlugin; class CRSP_Plugin; class CControl_Plugin;
 class CN64System;
 class CPlugins;
 
-#if defined(_WIN32)
+#if defined(_WIN32) || defined(DOWS)
 #include <objbase.h>
 #else
 #define __interface     struct
@@ -105,7 +105,7 @@ class CPlugins;
 
 __interface RenderWindow
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     virtual bool ResetPluginsInUiThread(CPlugins * plugins, CN64System * System) = 0;
     virtual void * GetWindowHandle(void) const = 0;
     virtual void * GetStatusBar(void) const = 0;

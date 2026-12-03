@@ -8,10 +8,10 @@
 #include <algorithm>
 #pragma warning(push)
 #pragma warning(disable : 4838) // warning C4838: conversion from 'int' to 'UINT' requires a narrowing conversion
-#include <wtl/atlctrlx.h>
-#include <wtl/atlframe.h>
-#include <wtl/atlmisc.h>
-#include <wtl/atlgdi.h>
+#include <WTL/atlctrlx.h>
+#include <WTL/atlframe.h>
+#include <WTL/atlmisc.h>
+#include <WTL/atlgdi.h>
 #pragma warning(pop)
 
 #include "DragDrop.h"

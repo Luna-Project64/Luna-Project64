@@ -11,7 +11,7 @@
 #include <../RAInterface/RA_Interface.h>
 #endif
 
-#include "Project64-Core/GDBServer.h"
+#include "Project64-core/GDBServer.h"
 
 CPj64Module _Module;
 

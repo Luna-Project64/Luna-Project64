@@ -3,7 +3,7 @@
 #include "DebuggerUI.h"
 
 #include <Common/WinEscape.h>
-#include <Project64-core/N64System/Mips/OpCodeName.h>
+#include <Project64-core/N64System/Mips/OpcodeName.h>
 
 CDumpMemory::CDumpMemory(CDebuggerUI * debugger) :
 CDebugDialog<CDumpMemory>(debugger)

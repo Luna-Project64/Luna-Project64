@@ -208,7 +208,7 @@ bool CGfxPlugin::Initiate(CN64System * System, RenderWindow * Window)
     Info.MemoryBswaped = true;
     Info.hWnd = nullptr;
     Info.hStatusBar = nullptr;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     if (Window != nullptr)
     {
         Info.hWnd = Window->GetWindowHandle();

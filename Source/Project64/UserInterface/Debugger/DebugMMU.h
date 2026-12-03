@@ -1,6 +1,23 @@
 #pragma once
 #include <stdafx.h>
 
+#ifdef DOWS
+static inline uint32_t _byteswap_ulong(DWORD v)
+{
+    return __builtin_bswap32(v);
+}
+
+static inline uint64_t _byteswap_uint64(uint64_t v)
+{
+    return __builtin_bswap64(v);
+}
+
+static inline uint16_t _byteswap_ushort(uint16_t v)
+{
+    return __builtin_bswap16(v);
+}
+#endif
+
 class CDebugMMU
 {
 public:

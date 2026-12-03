@@ -6,6 +6,8 @@
 #else
 #include <unistd.h>
 #endif
+#include "path.h"
+#include <string.h>
 
 #if defined(_MSC_VER)
 #include <crtdbg.h>

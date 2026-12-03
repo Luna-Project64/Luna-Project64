@@ -1,5 +1,5 @@
 #include "DynamicLibrary.h"
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -13,7 +13,7 @@ DynLibHandle DynamicLibraryOpen(const char *pccLibraryPath, bool ShowErrors)
     {
         return nullptr;
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     UINT LastErrorMode = SetErrorMode(ShowErrors ? 0 : SEM_FAILCRITICALERRORS);
     DynLibHandle Lib = (DynLibHandle)LoadLibraryA(pccLibraryPath);
     SetErrorMode(LastErrorMode);
@@ -27,7 +27,7 @@ void DynamicLibraryClose(DynLibHandle Lib)
 {
     if (Lib != nullptr)
     {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
         FreeLibrary((HMODULE)Lib);
 #else
         dlclose(Lib);
@@ -42,8 +42,8 @@ void * DynamicLibraryGetProc(DynLibHandle Lib, const char * ProcedureName)
         return nullptr;
     }
 
-#ifdef _WIN32
-    return GetProcAddress((HMODULE)Lib, ProcedureName);
+#if defined(_WIN32) || defined(DOWS)
+    return (void*) GetProcAddress((HMODULE)Lib, ProcedureName);
 #else
     return dlsym(Lib, ProcedureName);
 #endif

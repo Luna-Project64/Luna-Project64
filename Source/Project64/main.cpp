@@ -6,6 +6,8 @@
 #include "UserInterface/WelcomeScreen.h"
 #include "Settings/UISettings.h"
 
+#include "UserInterface/MainWindow.h"
+
 #define MAX_PATH_LENGTH 1024
 
 extern bool DarkModeEnter(DWORD reason);
@@ -23,10 +25,49 @@ extern "C" {
 
 extern bool ShadowRamEnabled;
 
+#ifdef DOWS
+int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/);
+extern "C" void dows_init();
+
+static int __argc;
+static char** __argv;
+
+int main(int argc, const char* argv[]) {
+    __argc = argc;
+    __argv = (char**) argv;
+
+    dows_init();
+
+    HMODULE comctl32 = LoadLibraryW(L"comctl32.dll");
+    if (!comctl32) {
+        std::fputs("playground: failed to load comctl32.dll (list-view controls unavailable)\n", stderr);
+        return 1;
+    }
+
+    auto initCommonControlsEx = reinterpret_cast<BOOL(WINAPI*)(const INITCOMMONCONTROLSEX*)>(
+        GetProcAddress(comctl32, "InitCommonControlsEx"));
+    if (!initCommonControlsEx) {
+        std::fputs("playground: InitCommonControlsEx not found in comctl32.dll\n", stderr);
+        return 1;
+    }
+
+    INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_LISTVIEW_CLASSES };
+    if (!initCommonControlsEx(&controls)) {
+        std::fputs("playground: InitCommonControlsEx failed\n", stderr);
+        return 1;
+    }
+
+    return WinMain(NULL, NULL, NULL, 0);
+}
+
+#endif
+
 int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
 {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+#ifdef _WIN32
     HighResTimeStamp::Init();
+#endif
     WinEscape::Init();
 
     {
@@ -97,7 +138,9 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
                 {
                     // Cmd_ComboDiskFile must be a 64DD disk image
                     // Cmd_RomFile must be an N64 ROM image
+#ifdef RETROACHIEVEMENTS
                     RA_AttemptLogin(true); raInitAsync = false;
+#endif
                     isROMLoaded = CN64System::RunDiskComboImage(g_Settings->LoadStringVal(Cmd_RomFile).c_str(), g_Settings->LoadStringVal(Cmd_ComboDiskFile).c_str());
                 }
             }
@@ -109,7 +152,9 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
             MainWindow.Show(true);	// Show the main window
 
             stdstr ext = CPath(g_Settings->LoadStringVal(Cmd_RomFile)).GetExtension();
+#ifdef RETROACHIEVEMENTS
             RA_AttemptLogin(true); raInitAsync = false;
+#endif
             if ((!(_stricmp(ext.c_str(), "ndd") == 0)) && (!(_stricmp(ext.c_str(), "d64") == 0)))
             {
                 // File extension is not *.ndd/*.d64 so it should be an N64 ROM
@@ -138,8 +183,10 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
             }
         }
 
+#ifdef RETROACHIEVEMENTS
         if (raInitAsync)
             RA_AttemptLogin(false);
+#endif
 
         WriteTrace(TraceUserInterface, TraceDebug, "Entering message loop");
         MainWindow.ProcessAllMessages();

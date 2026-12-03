@@ -1,6 +1,6 @@
 #pragma once
 
-#include <wtl/atlctrls.h>
+#include <WTL/atlctrls.h>
 #include "DisplayMode.h"
 
 class CEditNumber32 :

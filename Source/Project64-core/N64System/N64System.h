@@ -20,6 +20,7 @@
 #include "SpeedLimiter.h"
 
 #include <optional>
+#include <thread>
 
 typedef std::list<SystemEvent>   EVENT_LIST;
 

@@ -3,6 +3,8 @@
 #include <string>
 #include <Project64-core/N64System/Enhancement/Enhancement.h>
 
+#include <msvcrt/mbstring.h>
+
 struct EnhancementItemList_compare
 {
     bool operator() (const std::string & a, const std::string & b) const

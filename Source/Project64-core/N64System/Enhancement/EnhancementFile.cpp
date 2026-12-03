@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include <Project64-core/N64System/Enhancement/EnhancementFile.h>
 
+#include <Common/Platform.h>
+
 #pragma warning(disable:4996)
 
 CEnhancmentFile::CEnhancmentFile(const char * FileName, const char * Ident) :

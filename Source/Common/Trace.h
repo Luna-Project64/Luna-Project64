@@ -11,7 +11,7 @@ enum TraceSeverity
     TraceVerbose = 0x00000006,
 };
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
 #define __interface struct
 #endif
 

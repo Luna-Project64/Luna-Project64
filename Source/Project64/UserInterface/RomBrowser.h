@@ -3,7 +3,7 @@
 #include <vector>
 #include <Project64/Settings/UISettings.h>
 #include <Project64-core/RomList/RomList.h>
-#include "ProfileManager.h"
+#include <Project64/ProfileManager.h>
 
 class CMainGui;
 class CPlugins;

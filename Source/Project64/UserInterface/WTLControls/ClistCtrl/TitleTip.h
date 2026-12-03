@@ -1,5 +1,5 @@
 #pragma once
-#include <wtl/atlgdi.h>
+#include <WTL/atlgdi.h>
 
 class CTitleTip : public CWindowImpl< CTitleTip >
 {

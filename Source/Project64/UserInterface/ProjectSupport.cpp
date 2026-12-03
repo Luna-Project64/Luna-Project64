@@ -2,7 +2,7 @@
 #include <Common/md5.h>
 #include <time.h>
 #include <windows.h>
-#include <Wininet.h>
+// #include <Wininet.h>
 
 #pragma comment(lib, "Wininet.lib")
 
@@ -128,6 +128,7 @@ bool CProjectSupport::ShowSuppotWindow()
 
 bool CProjectSupport::PerformRequest(const wchar_t * Url, const std::string & PostData, DWORD & StatusCode, std::vector<std::string> & Headers)
 {
+#if 0
     StatusCode = 0;
     Headers.clear();
 
@@ -189,6 +190,9 @@ bool CProjectSupport::PerformRequest(const wchar_t * Url, const std::string & Po
         }
     }
     return true;
+#else
+    return false;
+#endif
 }
 
 void CProjectSupport::SaveSupportInfo(void)
