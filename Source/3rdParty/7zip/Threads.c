@@ -1,8 +1,8 @@
 /* Threads.c -- multithreading library
 2009-09-20 : Igor Pavlov : Public domain */
 
-#ifndef _WIN32_WCE
-// #include <process.h>
+#ifndef DOWS
+#include <process.h>
 #endif
 
 #include "Threads.h"
