@@ -65,7 +65,7 @@ int main(int argc, const char* argv[]) {
 int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
 {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     HighResTimeStamp::Init();
 #endif
     WinEscape::Init();

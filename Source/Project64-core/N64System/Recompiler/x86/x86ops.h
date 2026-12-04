@@ -2,7 +2,7 @@
 
 #define USE_FASTCALL 1
 
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
 class CX86Ops
 {
 public:

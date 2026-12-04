@@ -7,7 +7,7 @@
 
 #include <cstdint>
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 uint64_t m_Freq;
 
 void HighResTimeStamp::Init()

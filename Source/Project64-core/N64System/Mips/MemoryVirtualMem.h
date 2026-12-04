@@ -31,7 +31,7 @@
 *   GPR bits[63..0]         b1b2b3b4 b5b6b7b8
 */
 
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
 class CX86RecompilerOps;
 #elif defined(__arm__) || defined(_M_ARM)
 class CArmRecompilerOps;
@@ -112,7 +112,7 @@ private:
     CMipsMemoryVM(const CMipsMemoryVM &);
     CMipsMemoryVM & operator=(const CMipsMemoryVM &);
 
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
     friend class CX86RecompilerOps;
 #elif defined(__arm__) || defined(_M_ARM)
     friend class CArmRegInfo;

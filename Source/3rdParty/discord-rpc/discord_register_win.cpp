@@ -8,7 +8,7 @@
 #define NOSERVICE
 #define NOIME
 #include <windows.h>
-#include <psapi.h>
+// #include <psapi.h>
 #include <cwchar>
 #include <cstdio>
 
@@ -21,7 +21,13 @@
  * 2) RegSetKeyValueW and LSTATUS are not declared in <winreg.h>
  * The entire function is rewritten
  */
-#ifdef __MINGW32__
+#if defined(__MINGW32__) || defined(DOWS)
+
+#ifdef DOWS
+#include <msvcrt/mbstring.h>
+#define vsnwprintf _vsnwprintf
+#endif
+
 /// strsafe.h fixes
 static HRESULT StringCbPrintfW(LPWSTR pszDest, size_t cbDest, LPCWSTR pszFormat, ...)
 {

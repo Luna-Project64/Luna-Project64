@@ -1,5 +1,5 @@
 #pragma once
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
 
 #include <Project64-core/N64System/Mips/Register.h>
 #include <Project64-core/N64System/Mips/OpCode.h>
