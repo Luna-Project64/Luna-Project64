@@ -26,43 +26,28 @@ extern "C" {
 extern bool ShadowRamEnabled;
 
 #ifdef DOWS
-int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/);
-extern "C" void dows_init();
+#include <dlfcn.h>
 
-static int __argc;
-static char** __argv;
+static BOOL WINAPI xDllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved ){ return TRUE; }
 
-int main(int argc, const char* argv[]) {
-    __argc = argc;
-    __argv = (char**) argv;
+extern "C" int dows_dll_register(const char* name, void* dllMain);
 
-    dows_init();
+static int _key = 0;
 
-    HMODULE comctl32 = LoadLibraryW(L"comctl32.dll");
-    if (!comctl32) {
-        std::fputs("playground: failed to load comctl32.dll (list-view controls unavailable)\n", stderr);
-        return 1;
-    }
+__attribute__((constructor))
+static void _enter()
+{
+    Dl_info info;
+    if (!dladdr((void *)_enter, &info))
+        abort();
 
-    auto initCommonControlsEx = reinterpret_cast<BOOL(WINAPI*)(const INITCOMMONCONTROLSEX*)>(
-        GetProcAddress(comctl32, "InitCommonControlsEx"));
-    if (!initCommonControlsEx) {
-        std::fputs("playground: InitCommonControlsEx not found in comctl32.dll\n", stderr);
-        return 1;
-    }
-
-    INITCOMMONCONTROLSEX controls = { sizeof(controls), ICC_LISTVIEW_CLASSES };
-    if (!initCommonControlsEx(&controls)) {
-        std::fputs("playground: InitCommonControlsEx failed\n", stderr);
-        return 1;
-    }
-
-    return WinMain(NULL, NULL, NULL, 0);
+    _key = dows_dll_register(info.dli_fname, (void*) xDllMain);
 }
 
+extern "C" int WINAPI xWinMain(HINSTANCE hInstance, int __argc, char **__argv)
+#else
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
 #endif
-
-int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
 {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 #if defined(_WIN32) || defined(DOWS)
@@ -72,10 +57,14 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
 
     {
         static char currentPath[MAX_PATH_LENGTH];
-        if (GetModuleFileNameA(NULL, currentPath, MAX_PATH_LENGTH) == 0) {
+        if (GetModuleFileNameA(hInstance, currentPath, MAX_PATH_LENGTH) == 0) {
             MessageBox(NULL, L"Failed to get current executable path.", L"Updater error", MB_OK);
         }
+#ifdef DOWS
+        char* lastBackslash = strrchr(currentPath, '/');
+#else
         char* lastBackslash = strrchr(currentPath, '\\');
+#endif
         if (lastBackslash != NULL) {
             *lastBackslash = '\0';
         }
