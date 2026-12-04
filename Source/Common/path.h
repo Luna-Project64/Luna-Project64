@@ -8,7 +8,7 @@ class CPath
 public:
 
     enum DIR_CURRENT_DIRECTORY { CURRENT_DIRECTORY = 1 };
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     enum DIR_MODULE_DIRECTORY { MODULE_DIRECTORY = 2 };
     enum DIR_MODULE_FILE { MODULE_FILE = 3 };
 #endif
@@ -25,8 +25,11 @@ private:
     std::string	m_strPath;
 #ifdef _WIN32
     void *	m_hFindFile;
+#endif
+#if defined(_WIN32) || defined(DOWS)
     static void * m_hInst;
-#else
+#endif
+#ifndef _WIN32
     void * m_OpenedDir;
     std::string m_FindWildcard;
 #endif
@@ -45,7 +48,7 @@ public:
     CPath(const std::string& strPath, const std::string& NameExten);
 
     CPath(DIR_CURRENT_DIRECTORY sdt, const char * NameExten = nullptr);
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     CPath(DIR_MODULE_DIRECTORY sdt, const char * NameExten = nullptr);
     CPath(DIR_MODULE_FILE sdt);
 #endif
@@ -61,7 +64,7 @@ public:
     operator const std::string &() { return m_strPath; }
 
     // Get path components
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     void   GetDriveDirectory(std::string & rDriveDirectory) const;
     std::string GetDriveDirectory(void) const;
 #endif
@@ -106,7 +109,7 @@ public:
     // Set whole path
     void Empty()		{ m_strPath.erase(); }
     void CurrentDirectory();
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     void Module();
     void Module(void * hInstance);
     void ModuleDirectory();
@@ -136,7 +139,7 @@ public:
     bool FindNext();
 
     // Helpers
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     static void SethInst(void * hInst);
     static void * GethInst();
 #endif

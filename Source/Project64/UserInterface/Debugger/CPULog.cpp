@@ -1,6 +1,6 @@
 #include "stdafx.h"
 #include "CPULog.h"
-#include <Project64-core/N64System/Mips/OpCodeName.h>
+#include <Project64-core/N64System/Mips/OpcodeName.h>
 
 CCPULog::CCPULog(size_t size) :
     m_bMaxed(false),

@@ -89,7 +89,11 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
     SHGetFolderPathA(NULL, CSIDL_APPDATA, NULL, 0, AppdataPath);
 
     size_t len = strlen(AppdataPath);
+#ifdef DOWS
+    AppdataPath[len + 0] = '/';
+#else
     AppdataPath[len + 0] = '\\';
+#endif
     AppdataPath[len + 1] = '\0';
 
     CPath LunaConfigAppdataPath(AppdataPath);

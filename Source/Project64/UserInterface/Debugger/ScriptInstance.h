@@ -3,9 +3,11 @@
 #include "stdafx.h"
 #include <3rdParty/duktape/duktape.h>
 
+#ifndef DOWS
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <mswsock.h>
+#endif
 
 #pragma comment(lib, "Ws2_32.lib")
 #pragma comment(lib, "Mswsock.lib")

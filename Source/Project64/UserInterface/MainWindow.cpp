@@ -10,7 +10,9 @@
 #include <Common/WinEscape.h>
 
 #include "DarkModeUtils.h"
+#ifndef DOWS
 #include "dwmapi.h"
+#endif
 
 #ifdef RETROACHIEVEMENTS
 #include <Project64-core/RetroAchievements.h>
@@ -20,8 +22,6 @@
 void EnterLogOptions(HWND hwndOwner);
 
 #pragma comment(lib, "Comctl32.lib")
-
-LRESULT CALLBACK MainGui_Proc(HWND WndHandle, DWORD uMsg, DWORD wParam, DWORD lParam);
 
 CMainGui::CMainGui(bool bMainWindow, const char * WindowTitle, ProfileManager& profileManager) :
     CRomBrowser(m_hMainWindow, m_hStatusWnd, profileManager),
@@ -130,7 +130,7 @@ bool CMainGui::RegisterWinClass(void)
     wcl.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wcl.hInstance = GetModuleHandle(nullptr);
 
-    wcl.lpfnWndProc = (WNDPROC)MainGui_Proc;
+    wcl.lpfnWndProc = CMainGui::MainGui_Proc;
     wcl.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wcl.lpszMenuName = nullptr;
     wcl.lpszClassName = L"LunaProject64";
@@ -143,7 +143,7 @@ bool CMainGui::RegisterWinClass(void)
     wcl.hCursor = nullptr;
     wcl.hInstance = GetModuleHandle(nullptr);
 
-    wcl.lpfnWndProc = (WNDPROC)RenderWndProc;
+    wcl.lpfnWndProc = RenderWndProc;
     wcl.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wcl.lpszMenuName = nullptr;
     wcl.lpszClassName = L"LunaProject64Render";
@@ -663,7 +663,7 @@ void CMainGui::SaveWindowLoc(void)
     }
 }
 
-LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, DWORD uMsg, DWORD wParam, DWORD lParam)
+LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     switch (uMsg)
     {
@@ -1140,11 +1140,13 @@ LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, DWORD uMsg, DWORD wParam, DWO
                             }
                         }
                     }
+#ifdef RETROACHIEVEMENTS
                     else if (LOWORD(wParam) >= IDM_RA_MENUSTART && LOWORD(wParam) < IDM_RA_MENUEND)
                     {
                         RA_InvokeDialog(LOWORD(wParam));
                         return 0;
                     }
+#endif
                     else if (_this->m_Menu->ProcessMessage(hWnd, HIWORD(wParam), LOWORD(wParam), lParam))
                     {
                         return true;

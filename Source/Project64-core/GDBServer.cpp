@@ -20,8 +20,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 Removed nall references and weird C++ style by aglab2
 */
 
-#include <GDBServer.h>
-#include <NumConv.h>
+#include "GDBServer.h"
+#include "NumConv.h"
+
+#ifdef DOWS
+#define _Thrd_yield pthread_yield
+#endif
 
 using namespace NumConv;
 

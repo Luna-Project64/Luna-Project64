@@ -4,6 +4,10 @@
 
 using namespace std;
 
+#ifdef DOWS
+#define CF_NULL 0
+#endif
+
 class CEnumFormatEtc : public IEnumFORMATETC
 {
 public:

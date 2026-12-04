@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <stdlib.h>
 #include <stdarg.h>
+#include <string.h>
 
 CIniFileBase::CIniFileBase(CFileBase & FileObject, const char * FileName) :
     m_lastSectionSearch(0),

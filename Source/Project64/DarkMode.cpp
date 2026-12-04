@@ -1,5 +1,7 @@
 #include "stdafx.h"
 
+#ifndef DOWS
+
 #include "UAHMenuBar.h"
 #include "DoubleBuffer.h"
 #include "DarkModeUtils.h"
@@ -943,3 +945,7 @@ bool DarkModeEnter(DWORD reason)
     }
     return true;
 }
+
+#else
+bool DarkModeEnter(DWORD reason){ return true; }
+#endif

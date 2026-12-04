@@ -72,7 +72,7 @@ bool CControl_Plugin::Initiate(CN64System* System, RenderWindow* Window)
         void(CALL * InitiateControllers_1_0)(void* hMainWindow, CONTROL Controls[4]);
         _LoadFunction("InitiateControllers", InitiateControllers_1_0);
         if (InitiateControllers_1_0 == nullptr) { return false; }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
         InitiateControllers_1_0(Window->GetWindowHandle(), m_PluginControllers);
 #else
         InitiateControllers_1_0(nullptr, m_PluginControllers);
@@ -84,7 +84,7 @@ bool CControl_Plugin::Initiate(CN64System* System, RenderWindow* Window)
         CONTROL_INFO ControlInfo;
         ControlInfo.Controls = m_PluginControllers;
         ControlInfo.HEADER = (System == nullptr ? Buffer : g_Rom->GetRomAddress());
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
         ControlInfo.hinst = Window ? Window->GetModuleInstance() : nullptr;
         ControlInfo.hMainWindow = Window ? Window->GetWindowHandle() : nullptr;
 #else

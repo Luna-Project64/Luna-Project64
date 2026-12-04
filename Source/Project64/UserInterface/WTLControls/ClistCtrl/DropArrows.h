@@ -1,5 +1,5 @@
 #pragma once
-#include <wtl/atlmisc.h>
+#include <WTL/atlmisc.h>
 
 class CDropArrows : public CWindowImpl< CDropArrows >
 {

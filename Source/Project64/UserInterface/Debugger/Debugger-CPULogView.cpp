@@ -4,7 +4,7 @@
 
 #include "Debugger-CPULogView.h"
 #include <Common/WinEscape.h>
-#include <Project64-core/N64System/Mips/OpCodeName.h>
+#include <Project64-core/N64System/Mips/OpcodeName.h>
 
 CDebugCPULogView* CDebugCPULogView::_this = nullptr;
 HHOOK CDebugCPULogView::hWinMessageHook = nullptr;

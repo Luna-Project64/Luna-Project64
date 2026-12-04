@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "GitHubUpdater.h"
 
+#ifndef DOWS
+
 #include <Project64-core/VersionLuna.h>
 #include <shellapi.h>
 #include <winhttp.h>
@@ -232,3 +234,6 @@ void CheckUpdatesGitHub(void)
     std::thread UpdaterThread(DoCheckUpdates);
 	UpdaterThread.detach();
 }
+#else
+void CheckUpdatesGitHub(void){}
+#endif

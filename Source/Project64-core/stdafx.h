@@ -1,3 +1,5 @@
+#define NOMINMAX
+
 #include <string.h>
 
 #include <Common/MemTest.h>

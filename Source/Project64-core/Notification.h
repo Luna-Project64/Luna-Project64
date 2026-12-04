@@ -2,7 +2,7 @@
 
 #include <Project64-core/Multilanguage.h>
 
-#ifndef _MSC_VER
+#if !defined(_MSC_VER) && !defined(DOWS)
 #define __interface struct
 #endif
 

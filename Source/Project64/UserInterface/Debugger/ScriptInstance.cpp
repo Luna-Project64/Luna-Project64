@@ -6,8 +6,30 @@
 #include "ScriptHook.h"
 #include "Breakpoints.h"
 
+#ifdef DOWS
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#define SOCKET int
+#define SOCKADDR sockaddr
+#define SOCKADDR_IN sockaddr_in
+#define closesocket close
+#define WSASocket(af, type, protocol, lpProtocolInfo, g, dwFlags) socket((af), (type), (protocol))
+#define WSA_FLAG_OVERLAPPED 0
+
+#define _unlink unlink
+#define _fileno fileno
+#endif
+
 static BOOL ConnectEx(SOCKET s, const SOCKADDR* name, int namelen, PVOID lpSendBuffer,
     DWORD dwSendDataLength, LPDWORD lpdwBytesSent, LPOVERLAPPED lpOverlapped);
+#ifdef DOWS
+static BOOL AcceptEx(SOCKET sListenSocket, SOCKET sAcceptSocket, PVOID lpOutputBuffer,
+    DWORD dwReceiveDataLength, DWORD dwLocalAddressLength, DWORD dwRemoteAddressLength,
+    LPDWORD lpdwBytesReceived, LPOVERLAPPED lpOverlapped);
+#endif
 
 vector<CScriptInstance*> CScriptInstance::Cache;
 
@@ -1953,6 +1975,13 @@ duk_ret_t CScriptInstance::js_FSReadDir(duk_context* ctx)
 static BOOL ConnectEx(SOCKET s, const SOCKADDR* name, int namelen, PVOID lpSendBuffer,
     DWORD dwSendDataLength, LPDWORD lpdwBytesSent, LPOVERLAPPED lpOverlapped)
 {
+#ifdef DOWS
+    (void)lpSendBuffer;
+    (void)dwSendDataLength;
+    (void)lpdwBytesSent;
+    (void)lpOverlapped;
+    return connect(s, name, namelen) == 0;
+#else
     LPFN_CONNECTEX ConnectExPtr = nullptr;
     DWORD nBytes;
     GUID guid = WSAID_CONNECTEX;
@@ -1974,4 +2003,42 @@ static BOOL ConnectEx(SOCKET s, const SOCKADDR* name, int namelen, PVOID lpSendB
     }
 
     return false;
+#endif
 }
+
+#ifdef DOWS
+static BOOL AcceptEx(SOCKET sListenSocket, SOCKET sAcceptSocket, PVOID lpOutputBuffer,
+    DWORD dwReceiveDataLength, DWORD dwLocalAddressLength, DWORD dwRemoteAddressLength,
+    LPDWORD lpdwBytesReceived, LPOVERLAPPED lpOverlapped)
+{
+    (void)lpOutputBuffer;
+    (void)dwReceiveDataLength;
+    (void)dwLocalAddressLength;
+    (void)dwRemoteAddressLength;
+    (void)lpOverlapped;
+
+    SOCKADDR_IN addr;
+    socklen_t addrLen = sizeof(addr);
+    int acceptedFd = accept(sListenSocket, (SOCKADDR*)&addr, &addrLen);
+    if (acceptedFd < 0)
+    {
+        return false;
+    }
+
+    if (acceptedFd != sAcceptSocket)
+    {
+        if (dup2(acceptedFd, sAcceptSocket) < 0)
+        {
+            close(acceptedFd);
+            return false;
+        }
+        close(acceptedFd);
+    }
+
+    if (lpdwBytesReceived != nullptr)
+    {
+        *lpdwBytesReceived = 0;
+    }
+    return true;
+}
+#endif

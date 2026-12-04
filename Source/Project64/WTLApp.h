@@ -14,16 +14,16 @@
 #include <shellapi.h>
 #include <atlbase.h>
 
-#include <wtl/atlapp.h>
-#include <wtl/atldlgs.h>
-#include <wtl/atlframe.h>
-#include <wtl/atlctrls.h>
+#include <WTL/atlapp.h>
+#include <WTL/atldlgs.h>
+#include <WTL/atlframe.h>
+#include <WTL/atlctrls.h>
 
 #define _WTL_NO_CSTRING
 
 #include <atlwin.h>
-#include <wtl/atlmisc.h>
-#include <wtl/atlcrack.h>
+#include <WTL/atlmisc.h>
+#include <WTL/atlcrack.h>
 
 #pragma warning(pop)
 

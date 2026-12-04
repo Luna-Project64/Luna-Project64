@@ -300,7 +300,7 @@ bool CPlugins::Initiate(CN64System * System)
 
 bool CPlugins::ResetInUiThread(CN64System * System)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     return m_MainWindow->ResetPluginsInUiThread(this, System);
 #else
     return false;

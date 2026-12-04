@@ -73,7 +73,7 @@ public:
 		return m_time;
     }
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     static void Init();
 #endif
 

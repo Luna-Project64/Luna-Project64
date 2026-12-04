@@ -1,3 +1,4 @@
+#ifndef DOWS
 #include <Windows.h>
 #include <DbgHelp.h>
 
@@ -34,3 +35,6 @@ void setupExceptionFilters()
     sMinidumpPath = CPath(g_Settings->LoadStringVal(Cmd_AppdataDirectory).c_str(), "minidump.dmp");
     SetUnhandledExceptionFilter(&unhandledExceptionFilter);
 }
+#else
+void setupExceptionFilters(){}
+#endif

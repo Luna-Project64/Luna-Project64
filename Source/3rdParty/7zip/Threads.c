@@ -1,7 +1,7 @@
 /* Threads.c -- multithreading library
 2009-09-20 : Igor Pavlov : Public domain */
 
-#ifndef _WIN32_WCE
+#ifndef DOWS
 #include <process.h>
 #endif
 
@@ -31,7 +31,7 @@ WRes Thread_Create(CThread *p, THREAD_FUNC_TYPE func, LPVOID param)
 {
   unsigned threadId; /* Windows Me/98/95: threadId parameter may not be NULL in _beginthreadex/CreateThread functions */
   *p =
-    #ifdef UNDER_CE
+    #ifdef DOWS
     CreateThread(0, 0, func, param, 0, &threadId);
     #else
     (HANDLE)_beginthreadex(NULL, 0, func, param, 0, &threadId);

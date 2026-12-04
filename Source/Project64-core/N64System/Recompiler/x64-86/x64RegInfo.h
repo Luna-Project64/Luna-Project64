@@ -1,6 +1,6 @@
 #pragma once
 
-#if defined(__amd64__) || defined(_M_X64)
+#if !defined(DOWS) && (defined(__amd64__) || defined(_M_X64))
 #include <Project64-core/N64System/Recompiler/RegBase.h>
 
 class CX64RegInfo :

@@ -28,7 +28,7 @@ m_Test(1)
         m_CompiledLocation+=1;
     }
 #endif
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
     m_RecompilerOps = new CX86RecompilerOps;
 #elif defined(__arm__) || defined(_M_ARM)
     m_RecompilerOps = new CArmRecompilerOps;
@@ -85,7 +85,7 @@ CCodeBlock::~CCodeBlock()
 
     if (m_RecompilerOps != nullptr)
     {
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
         delete (CX86RecompilerOps *)m_RecompilerOps;
 #endif
         m_RecompilerOps = nullptr;

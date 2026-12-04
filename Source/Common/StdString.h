@@ -38,7 +38,7 @@ public:
     stdstr   & TrimLeft(const char * chars2remove = "\t ");
     stdstr   & TrimRight(const char * chars2remove = "\t ");
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 	stdstr   & FromUTF16(const wchar_t * UTF16Source, bool * bSuccess = nullptr);
     std::wstring ToUTF16(unsigned int CodePage = CODEPAGE_UTF8, bool * bSuccess = nullptr) const;
 #endif

@@ -1,5 +1,5 @@
 #include "stdafx.h"
-#include "N64SYstem.h"
+#include "N64System.h"
 #include <Project64-core/3rdParty/zip.h>
 #include <Project64-core/InputDelayer.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
@@ -130,7 +130,9 @@ CN64System::CN64System(CPlugins * Plugins, uint32_t randomizer_seed, bool SavesR
 
     WriteTrace(TraceN64System, TraceDebug, "Done");
 
+#ifdef RETROACHIEVEMENTS
     if (!RA_HasOnSaveState())
+#endif
     {
         m_SaverThread = std::thread([this]() { this->StateSaverThread(); });
     }
@@ -1854,7 +1856,9 @@ bool CN64System::SaveState()
     uint32_t NextViTimer = m_SystemTimer.GetTimer(CSystemTimer::ViTimer);
     if (g_Settings->LoadDword(Setting_AutoZipInstantSave))
     {
+#ifdef RETROACHIEVEMENTS
         if (!RA_HasOnSaveState())
+#endif
         {
             auto state = std::make_shared<MemoryState>();
 
@@ -1915,6 +1919,7 @@ bool CN64System::SaveState()
                 }
             }
         }
+#ifdef RETROACHIEVEMENTS
         else
         {
             // Make sure the target directory exists
@@ -1977,6 +1982,7 @@ bool CN64System::SaveState()
 
             zipClose(file, "");
         }
+#endif
     }
     else
     {

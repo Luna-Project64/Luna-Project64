@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include <time.h>
 
+#ifdef DOWS
+#define _tzset()
+#endif
+
 CNotificationImp & Notify(void)
 {
     static CNotificationImp Notify;

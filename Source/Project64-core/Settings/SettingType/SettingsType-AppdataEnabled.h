@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Common/Path.h>
+#include <Common/path.h>
 #include <Project64-core/Settings/SettingType/SettingsType-Base.h>
 
 class CSettingAppDataEnabledConfig :

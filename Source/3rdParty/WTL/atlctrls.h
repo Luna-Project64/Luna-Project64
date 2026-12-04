@@ -3502,6 +3502,7 @@ public:
 		return (BOOL)::SendMessage(this->m_hWnd, LVM_GETFOOTERRECT, 0, (LPARAM)lpRect);
 	}
 
+#if 0
 	BOOL GetFooterInfo(LPLVFOOTERINFO lpFooterInfo) const
 	{
 		ATLASSERT(::IsWindow(this->m_hWnd));
@@ -3519,6 +3520,7 @@ public:
 		ATLASSERT(::IsWindow(this->m_hWnd));
 		return (BOOL)::SendMessage(this->m_hWnd, LVM_GETFOOTERITEM, nItem, (LPARAM)lpFooterItem);
 	}
+#endif
 
 	BOOL GetItemIndexRect(PLVITEMINDEX pItemIndex, int nSubItem, int nType, LPRECT lpRect) const
 	{
@@ -7534,6 +7536,7 @@ public:
 		return (BOOL)::SendMessage(this->m_hWnd, EM_SETPARAFORMAT, 0, (LPARAM)&pf);
 	}
 
+#if 0
 	TEXTMODE GetTextMode() const
 	{
 		ATLASSERT(::IsWindow(this->m_hWnd));
@@ -7545,6 +7548,7 @@ public:
 		ATLASSERT(::IsWindow(this->m_hWnd));
 		return !(BOOL)::SendMessage(this->m_hWnd, EM_SETTEXTMODE, enumTextMode, 0L);
 	}
+#endif
 
 	UNDONAMEID GetUndoName() const
 	{

@@ -1,13 +1,13 @@
 #pragma once
 #include <stdint.h>
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
 #include <Windows.h>
 #endif
 
 class CThread 
 {
 public:
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     typedef uint32_t(*CTHREAD_START_ROUTINE)(void * lpThreadParameter);
 #else
     typedef void *(*CTHREAD_START_ROUTINE)(void *);

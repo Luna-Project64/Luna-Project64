@@ -7,8 +7,10 @@
 
 CScriptSystem::CScriptSystem(CDebuggerUI* debugger)
 {
+#ifndef DOWS
     WSADATA wsaData;
     WSAStartup(MAKEWORD(2, 2), &wsaData);
+#endif
 
     m_NextCallbackId = 0;
     m_NumCallbacks = 0;

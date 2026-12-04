@@ -25,7 +25,7 @@ SOFTWARE.
 
 #ifndef _WIN32
 
-#pragma message("this dirent.h implementation is for Windows only!")
+#include <dirent.h>
 
 #else /* _WIN32 */
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <stddef.h>
+
 enum MEM_PROTECTION
 {
     MEM_NOACCESS,

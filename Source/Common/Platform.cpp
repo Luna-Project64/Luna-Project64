@@ -1,7 +1,8 @@
 #include "Platform.h"
 #include <stdint.h>
+#include <stdio.h>
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
 int _vscprintf(const char * format, va_list pargs)
 {
     int retval;

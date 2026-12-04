@@ -8,9 +8,13 @@
 #include <Project64\UserInterface\About.h>
 #include "SdcardFsUI.h"
 #include "ProfilesConfigUI.h"
-#include <comutil.h>
+// #include <comutil.h>
 #include <windows.h>
 #include <Common/WinEscape.h>
+
+#ifdef DOWS
+#define strcpy_s strcpy
+#endif
 
 #ifdef RETROACHIEVEMENTS
 #include <Project64-core/RetroAchievements.h>

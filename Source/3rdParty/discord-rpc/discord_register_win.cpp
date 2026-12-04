@@ -8,7 +8,7 @@
 #define NOSERVICE
 #define NOIME
 #include <windows.h>
-#include <psapi.h>
+// #include <psapi.h>
 #include <cwchar>
 #include <cstdio>
 
@@ -21,14 +21,20 @@
  * 2) RegSetKeyValueW and LSTATUS are not declared in <winreg.h>
  * The entire function is rewritten
  */
-#ifdef __MINGW32__
+#if defined(__MINGW32__) || defined(DOWS)
+
+#ifdef DOWS
+#include <msvcrt/mbstring.h>
+#define vsnwprintf _vsnwprintf
+#endif
+
 /// strsafe.h fixes
 static HRESULT StringCbPrintfW(LPWSTR pszDest, size_t cbDest, LPCWSTR pszFormat, ...)
 {
     HRESULT ret;
     va_list va;
     va_start(va, pszFormat);
-    cbDest /= 2; // Size is divided by 2 to convert from bytes to wide characters - causes segfault
+    cbDest /= sizeof(*pszDest); // Size is divided by 2 to convert from bytes to wide characters - causes segfault
                  // othervise
     ret = vsnwprintf(pszDest, cbDest, pszFormat, va);
     pszDest[cbDest - 1] = 0; // Terminate the string in case a buffer overflow; -1 will be returned

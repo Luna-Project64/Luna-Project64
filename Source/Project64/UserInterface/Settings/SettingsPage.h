@@ -46,23 +46,23 @@ protected:
     }
     bool Create(HWND hParent, const RECT & rcDispay)
     {
-        BOOL result = m_thunk.Init(nullptr, nullptr);
+        BOOL result = this->m_thunk.Init(nullptr, nullptr);
         if (result == FALSE)
         {
             SetLastError(ERROR_OUTOFMEMORY);
             return false;
         }
 
-        _AtlWinModule.AddCreateWndData(&m_thunk.cd, this);
+        _AtlWinModule.AddCreateWndData(&this->m_thunk.cd, this);
 #ifdef _DEBUG
         m_bModal = false;
 #endif //_DEBUG
-        m_hWnd = ::CreateDialogParam(_AtlBaseModule.GetResourceInstance(), MAKEINTRESOURCE(static_cast<T*>(this)->IDD), hParent, T::StartDialogProc, NULL);
-        if (m_hWnd == nullptr)
+        this->m_hWnd = ::CreateDialogParam(_AtlBaseModule.GetResourceInstance(), MAKEINTRESOURCE(static_cast<T*>(this)->IDD), hParent, T::StartDialogProc, NULL);
+        if (this->m_hWnd == nullptr)
         {
             return false;
         }
-        SetWindowPos(HWND_TOP, &rcDispay, SWP_HIDEWINDOW);
+        this->SetWindowPos(HWND_TOP, &rcDispay, SWP_HIDEWINDOW);
         m_UpdatingTxt = false;
         return true;
     }
@@ -77,7 +77,7 @@ protected:
                 continue;
             }
             Button->SetChanged(true);
-            SendMessage(GetParent(), PSM_CHANGED, (WPARAM)m_hWnd, 0);
+            SendMessage(this->GetParent(), PSM_CHANGED, (WPARAM)this->m_hWnd, 0);
             break;
         }
     }
@@ -313,7 +313,7 @@ protected:
                 continue;
             }
             ComboBox->SetChanged(true);
-            SendMessage(GetParent(), PSM_CHANGED, (WPARAM)m_hWnd, 0);
+            SendMessage(this->GetParent(), PSM_CHANGED, (WPARAM)this->m_hWnd, 0);
             break;
         }
         for (ComboBoxList::iterator cb_iter = m_ComboBoxList.begin(); cb_iter != m_ComboBoxList.end(); cb_iter++)
@@ -324,7 +324,7 @@ protected:
                 continue;
             }
             ComboBox->SetChanged(true);
-            SendMessage(GetParent(), PSM_CHANGED, (WPARAM)m_hWnd, 0);
+            SendMessage(this->GetParent(), PSM_CHANGED, (WPARAM)this->m_hWnd, 0);
             break;
         }
     }
@@ -344,7 +344,7 @@ protected:
                 continue;
             }
             EditBox->SetChanged(true);
-            SendMessage(GetParent(), PSM_CHANGED, (WPARAM)m_hWnd, 0);
+            SendMessage(this->GetParent(), PSM_CHANGED, (WPARAM)this->m_hWnd, 0);
             break;
         }
     }
@@ -542,7 +542,7 @@ public:
         }
         if (Changed)
         {
-            SendMessage(GetParent(), PSM_CHANGED, (WPARAM)m_hWnd, 0);
+            SendMessage(this->GetParent(), PSM_CHANGED, (WPARAM)this->m_hWnd, 0);
         }
     }
 protected:

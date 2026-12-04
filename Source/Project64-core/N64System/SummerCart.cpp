@@ -9,7 +9,9 @@
 
 #include <Windows.h>
 #include <Shlobj.h>
+#ifndef DOWS
 #include <Shlobj_core.h>
+#endif
 #include <shlwapi.h>
 
 #include <fcntl.h>
@@ -134,8 +136,12 @@ static void write_fat16_initial_image(const char* path)
     _lseek(fd, 0x3FE00, SEEK_SET);
     _write(fd, pt3fe00, sizeof(pt3fe00));
 
+#ifdef DOWS
+    ftruncate(fd, 267386880);
+#else
     _lseek(fd, 267386880, SEEK_SET);
     SetEndOfFile((HANDLE)_get_osfhandle(fd));
+#endif
 
     close(fd);
 }

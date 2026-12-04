@@ -6,6 +6,8 @@
 #include "UserInterface/WelcomeScreen.h"
 #include "Settings/UISettings.h"
 
+#include "UserInterface/MainWindow.h"
+
 #define MAX_PATH_LENGTH 1024
 
 extern bool DarkModeEnter(DWORD reason);
@@ -23,18 +25,46 @@ extern "C" {
 
 extern bool ShadowRamEnabled;
 
-int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
+#ifdef DOWS
+#include <dlfcn.h>
+
+static BOOL WINAPI xDllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved ){ return TRUE; }
+
+extern "C" int dows_dll_register(const char* name, void* dllMain);
+
+static int _key = 0;
+
+__attribute__((constructor))
+static void _enter()
+{
+    Dl_info info;
+    if (!dladdr((void *)_enter, &info))
+        abort();
+
+    _key = dows_dll_register(info.dli_fname, (void*) xDllMain);
+}
+
+extern "C" int WINAPI xWinMain(HINSTANCE hInstance, int __argc, char **__argv)
+#else
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lpszArgs*/, int /*nWinMode*/)
+#endif
 {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+#if defined(_WIN32) || defined(DOWS)
     HighResTimeStamp::Init();
+#endif
     WinEscape::Init();
 
     {
         static char currentPath[MAX_PATH_LENGTH];
-        if (GetModuleFileNameA(NULL, currentPath, MAX_PATH_LENGTH) == 0) {
+        if (GetModuleFileNameA(hInstance, currentPath, MAX_PATH_LENGTH) == 0) {
             MessageBox(NULL, L"Failed to get current executable path.", L"Updater error", MB_OK);
         }
+#ifdef DOWS
+        char* lastBackslash = strrchr(currentPath, '/');
+#else
         char* lastBackslash = strrchr(currentPath, '\\');
+#endif
         if (lastBackslash != NULL) {
             *lastBackslash = '\0';
         }
@@ -97,7 +127,9 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
                 {
                     // Cmd_ComboDiskFile must be a 64DD disk image
                     // Cmd_RomFile must be an N64 ROM image
+#ifdef RETROACHIEVEMENTS
                     RA_AttemptLogin(true); raInitAsync = false;
+#endif
                     isROMLoaded = CN64System::RunDiskComboImage(g_Settings->LoadStringVal(Cmd_RomFile).c_str(), g_Settings->LoadStringVal(Cmd_ComboDiskFile).c_str());
                 }
             }
@@ -109,7 +141,9 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
             MainWindow.Show(true);	// Show the main window
 
             stdstr ext = CPath(g_Settings->LoadStringVal(Cmd_RomFile)).GetExtension();
+#ifdef RETROACHIEVEMENTS
             RA_AttemptLogin(true); raInitAsync = false;
+#endif
             if ((!(_stricmp(ext.c_str(), "ndd") == 0)) && (!(_stricmp(ext.c_str(), "d64") == 0)))
             {
                 // File extension is not *.ndd/*.d64 so it should be an N64 ROM
@@ -138,8 +172,10 @@ int WINAPI WinMain(HINSTANCE /*hInstance*/, HINSTANCE /*hPrevInstance*/, LPSTR /
             }
         }
 
+#ifdef RETROACHIEVEMENTS
         if (raInitAsync)
             RA_AttemptLogin(false);
+#endif
 
         WriteTrace(TraceUserInterface, TraceDebug, "Entering message loop");
         MainWindow.ProcessAllMessages();

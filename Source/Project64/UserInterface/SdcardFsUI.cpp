@@ -308,7 +308,9 @@ LRESULT CSdcardFsUI::OnInitDialog(UINT, WPARAM, LPARAM, BOOL&)
     NavigateToPath("/");
     ResizeControlsToClient();
 
+#ifndef DOWS
     DragAcceptFiles(true);
+#endif
 
     return TRUE;
 }
@@ -671,6 +673,17 @@ void CSdcardFsUI::OnUploadSelected()
     UploadSelected(selectedHostPaths);
 }
 
+#ifdef DOWS
+static DIR* _wopendir(const WCHAR* wpath)
+{
+    return opendir(ToUtf8(wpath).c_str());
+}
+
+#define DOWS_STR(x) ToWide(x)
+#else
+#define DOWS_STR(x) x
+#endif
+
 void CSdcardFsUI::UploadSelected(const std::vector<std::wstring>& selectedHostPaths)
 {
     const std::string& destinationDir = m_CurrentPath;
@@ -708,7 +721,7 @@ void CSdcardFsUI::UploadSelected(const std::vector<std::wstring>& selectedHostPa
             {
                 if (failPrompts)
                 {
-                    auto resx = PromptForReplacement(m_hWnd, selectedHostPath, false);
+                    auto resx = PromptForReplacement(m_hWnd, selectedHostPath, L"failed", false);
                     if (resx == ReplaceDecision::Cancel)
                         break;
                     if (resx == ReplaceDecision::SkipAll)
@@ -722,7 +735,7 @@ void CSdcardFsUI::UploadSelected(const std::vector<std::wstring>& selectedHostPa
                 {
                     if (failPrompts)
                     {
-                        auto resx = PromptForReplacement(m_hWnd, selectedHostPath, false);
+                        auto resx = PromptForReplacement(m_hWnd, selectedHostPath, L"failed", false);
                         if (resx == ReplaceDecision::Cancel)
                             break;
                         if (resx == ReplaceDecision::SkipAll)
@@ -733,11 +746,13 @@ void CSdcardFsUI::UploadSelected(const std::vector<std::wstring>& selectedHostPa
 
                 while (auto entry = readdir(dir))
                 {
-                    if (wcscmp(entry->d_name, L".") == 0 || wcscmp(entry->d_name, L"..") == 0)
+                    std::wstring d_name = DOWS_STR(entry->d_name);
+
+                    if (d_name == L"." || d_name == L"..")
                     {
                         continue;
                     }
-                    std::wstring childHostPath = selectedHostPath + L"\\" + entry->d_name;
+                    std::wstring childHostPath = selectedHostPath + L"\\" + d_name;
                     std::string childDestinationPath = destinationFile;
                     actions.push_back(Action{ std::move(childHostPath), std::move(childDestinationPath) });
                 }
@@ -880,7 +895,7 @@ void CSdcardFsUI::OnDownloadSelected()
             {
                 if (failPrompts)
                 {
-                    auto decision = PromptForReplacement(m_hWnd, destinationFile, false);
+                    auto decision = PromptForReplacement(m_hWnd, destinationFile, L"failed", false);
                     if (decision == ReplaceDecision::Cancel)
                         break;
                     if (decision == ReplaceDecision::SkipAll)
@@ -895,7 +910,7 @@ void CSdcardFsUI::OnDownloadSelected()
                 {
                     if (failPrompts)
                     {
-                        auto decision = PromptForReplacement(m_hWnd, destinationFile, false);
+                        auto decision = PromptForReplacement(m_hWnd, destinationFile, L"failed", false);
                         if (decision == ReplaceDecision::Cancel)
                             break;
                         if (decision == ReplaceDecision::SkipAll)
@@ -1090,6 +1105,13 @@ static FF::FRESULT errnoToError()
         return FF::FRESULT::FR_DISK_ERR;
     }
 }
+
+#ifdef DOWS
+static inline FILE* _wfopen(const wchar_t* path, const wchar_t* fmt)
+{
+    return fopen(ToUtf8(path).c_str(), ToUtf8(fmt).c_str());
+}
+#endif
 
 FF::FRESULT CSdcardFsUI::FsUploadFile(const std::wstring& hostFilePath, const std::string& fsDestinationPath, bool canReplace)
 {

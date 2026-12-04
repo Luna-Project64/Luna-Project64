@@ -3,14 +3,22 @@
 #ifndef _WIN32
 #include <alloca.h>
 #include <stdarg.h>
+#include <string.h>
 
 #define stricmp strcasecmp
+#define _isnan isnan
+#ifndef DOWS
 #define _stricmp strcasecmp
 #define _strnicmp strncasecmp
 #define _snprintf snprintf
-#define _isnan isnan
 
 int _vscprintf (const char * format, va_list pargs);
+#else
+#define NOMINMAX
+#include <windows.h>
+#include <msvcrt/mbstring.h>
+#include <msvcrt/corecrt_wstring.h>
+#endif
 
 #endif
 

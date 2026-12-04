@@ -1,6 +1,10 @@
 #pragma once
 #include "stdafx.h"
 
+#ifdef DOWS
+#define _strdup strdup
+#endif
+
 class CSymbol;
 
 typedef enum {

@@ -9,6 +9,7 @@
 #else
 #include <sys/time.h>
 #endif
+#include "Platform.h"
 
 typedef std::map<uint32_t, stdstr> ModuleNameMap;
 
