@@ -23,8 +23,6 @@ void EnterLogOptions(HWND hwndOwner);
 
 #pragma comment(lib, "Comctl32.lib")
 
-LRESULT CALLBACK MainGui_Proc(HWND WndHandle, DWORD uMsg, DWORD wParam, DWORD lParam);
-
 CMainGui::CMainGui(bool bMainWindow, const char * WindowTitle, ProfileManager& profileManager) :
     CRomBrowser(m_hMainWindow, m_hStatusWnd, profileManager),
     m_ThreadId(GetCurrentThreadId()),
@@ -132,7 +130,7 @@ bool CMainGui::RegisterWinClass(void)
     wcl.hCursor = LoadCursor(nullptr, IDC_ARROW);
     wcl.hInstance = GetModuleHandle(nullptr);
 
-    wcl.lpfnWndProc = (WNDPROC)MainGui_Proc;
+    wcl.lpfnWndProc = CMainGui::MainGui_Proc;
     wcl.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wcl.lpszMenuName = nullptr;
     wcl.lpszClassName = L"LunaProject64";
@@ -145,7 +143,7 @@ bool CMainGui::RegisterWinClass(void)
     wcl.hCursor = nullptr;
     wcl.hInstance = GetModuleHandle(nullptr);
 
-    wcl.lpfnWndProc = (WNDPROC)RenderWndProc;
+    wcl.lpfnWndProc = RenderWndProc;
     wcl.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wcl.lpszMenuName = nullptr;
     wcl.lpszClassName = L"LunaProject64Render";
@@ -665,7 +663,7 @@ void CMainGui::SaveWindowLoc(void)
     }
 }
 
-LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, DWORD uMsg, DWORD wParam, DWORD lParam)
+LRESULT CALLBACK CMainGui::MainGui_Proc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     switch (uMsg)
     {

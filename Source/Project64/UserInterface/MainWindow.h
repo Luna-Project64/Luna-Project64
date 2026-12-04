@@ -94,7 +94,7 @@ private:
     void SetWindowCaption(const wchar_t * Caption);
     void ShowRomBrowser(void);
 
-    static LRESULT CALLBACK MainGui_Proc(HWND, DWORD, DWORD, DWORD);
+    static LRESULT CALLBACK MainGui_Proc(HWND, UINT, WPARAM, LPARAM);
 
     static void CALL RomBowserEnabledChanged(CMainGui * Gui);
     static void CALL RomBowserColoumnsChanged(CMainGui * Gui);
