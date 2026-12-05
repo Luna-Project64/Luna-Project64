@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include "UISettings.h"
 #include <Project64-core/Settings/SettingType/SettingsType-Application.h>
 #include <Project64-core/Settings/SettingType/SettingsType-AppdataEnabled.h>
@@ -61,8 +62,8 @@ void RegisterUISettings (void)
     AddUISetting(RomBrowser_Left, new CSettingTypeApplication("Rom Browser", "Left", Default_None));
     AddUISetting(RomBrowser_Width, new CSettingTypeApplication("Rom Browser", "Width", (uint32_t)(640 * DPIScale())));
     AddUISetting(RomBrowser_Height, new CSettingTypeApplication("Rom Browser", "Height", (uint32_t)(480 * DPIScale())));
-    AddUISetting(RomBrowser_PosIndex, new CSettingTypeApplicationIndex("Rom Browser\\Field Pos", "Field", Default_None));
-    AddUISetting(RomBrowser_WidthIndex, new CSettingTypeApplicationIndex("Rom Browser\\Field Width", "Field", Default_None));
+    AddUISetting(RomBrowser_PosIndex, new CSettingTypeApplicationIndex("Rom Browser" PJ_DELIMITER_STR "Field Pos", "Field", Default_None));
+    AddUISetting(RomBrowser_WidthIndex, new CSettingTypeApplicationIndex("Rom Browser" PJ_DELIMITER_STR "Field Width", "Field", Default_None));
     AddUISetting(RomBrowser_SortFieldIndex, new CSettingTypeApplicationIndex("Rom Browser", "Sort Field", Default_None));
     AddUISetting(RomBrowser_SortAscendingIndex, new CSettingTypeApplicationIndex("Rom Browser", "Sort Ascending", Default_None));
     AddUISetting(RomBrowser_Maximized, new CSettingTypeApplication("Rom Browser", "Maximized", false));

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include "GitHubUpdater.h"
 
 #ifndef DOWS
@@ -31,14 +32,14 @@ static void TriggerUpdater(void)
         MessageBox(NULL, L"Failed to get current executable path.", L"Updater error", MB_OK);
     }
 
-    char* lastBackslash = strrchr(currentPath, '\\');
-    if (lastBackslash != NULL) {
-        *lastBackslash = '\0';
+    char* lastDelimiter = strrchr(currentPath, PJ_DELIMITER_CHAR);
+    if (lastDelimiter != NULL) {
+        *lastDelimiter = '\0';
     }
 
     SetCurrentDirectoryA(currentPath);
 
-    snprintf(updaterExePath, MAX_PATH_LENGTH, "%s\\LunaU.exe", currentPath);
+    snprintf(updaterExePath, MAX_PATH_LENGTH, "%s%sLunaU.exe", currentPath, PJ_DELIMITER_STR);
 #if 1
     char zoneIdentifFormat[20]{};
     size_t zoneIdentifFormatTotal = 20;

@@ -1078,9 +1078,9 @@ void CRomBrowser::SelectRomDir(void)
     WriteTrace(TraceUserInterface, TraceDebug, "3");
     if (!directory.empty())
     {
-        if (directory.back() != '\\')
+        if (directory.back() != PJ_DELIMITER_CHAR)
         {
-            directory += '\\';
+            directory += PJ_DELIMITER_STR;
         }
         WriteTrace(TraceUserInterface, TraceDebug, "6");
         g_Settings->SaveString(RomList_GameDir, directory.c_str());

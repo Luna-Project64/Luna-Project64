@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include <Common/WinEscape.h>
 #include "WelcomeScreen.h"
 #include "resource.h"
@@ -163,8 +164,8 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
     CPath PrevDir(GetCWindowText(GetDlgItem(IDC_PREV_DIR)).c_str(), "");
     if (PrevDir.DirectoryExists()) {
         std::string PrevDirStr = PrevDir.GetDriveDirectory();
-        if (!PrevDirStr.empty() && PrevDirStr.back() != '\\') {
-            PrevDirStr += "\\";
+        if (!PrevDirStr.empty() && PrevDirStr.back() != PJ_DELIMITER_CHAR) {
+            PrevDirStr += PJ_DELIMITER_STR;
         }
         PrevDir.AppendDirectory("Save");
         if (PrevDir.DirectoryExists())
@@ -224,25 +225,25 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
     }
     string Project64VideoPluginPath = g_Settings->LoadStringVal(Plugin_GFX_Default);
     if (Project64VideoPluginPath.find("Project64-Video") == string::npos) {
-        Project64VideoPluginPath = "GFX\\Project64-Video.dll";
+        Project64VideoPluginPath = "GFX" PJ_DELIMITER_STR "Project64-Video.dll";
     }
 
     switch (selectedIndexInput)
     {
     case 0:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input\\NRage_Input_V2.4.dll"); //NRage
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "NRage_Input_V2.4.dll"); //NRage
         break;
     case 1:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input\\Luna's DirectInput8.dll"); //Luna
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "Luna's DirectInput8.dll"); //Luna
         break;
     case 2:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input\\LMapper.dll"); //LMapper
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "LMapper.dll"); //LMapper
         break;
     case 3:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input\\pj64-wiiu-gcn.dll"); //pj64-wiiu-gcn
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "pj64-wiiu-gcn.dll"); //pj64-wiiu-gcn
         break;
     case 4:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input\\pj64raphnetraw_1player.dll"); //RaphnetRaw
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "pj64raphnetraw_1player.dll"); //RaphnetRaw
         break;
     }
     g_Settings->SaveString(Plugin_CONT_Current, g_Settings->LoadStringVal(Plugin_CONT_Default));

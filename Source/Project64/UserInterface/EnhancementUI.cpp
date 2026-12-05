@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include <Project64\UserInterface\EnhancementUI.h>
 #include <Project64-core/N64System/Enhancement/Enhancements.h>
 
@@ -328,7 +329,7 @@ void CEnhancementUI::AddCodeLayers(LPARAM Enhancement, const std::wstring & Name
     wchar_t Text[500], Item[500];
     if (Name.length() > ((sizeof(Text) / sizeof(Text[0])) - 5)) { g_Notify->BreakPoint(__FILE__, __LINE__); }
     wcscpy(Text, Name.c_str());
-    if (wcschr(Text, L'\\')) { *wcschr(Text, L'\\') = 0; }
+    if (wcschr(Text, PJ_DELIMITER_LCHAR)) { *wcschr(Text, PJ_DELIMITER_LCHAR) = 0; }
 
     tv.item.mask = TVIF_TEXT;
     tv.item.pszText = Item;

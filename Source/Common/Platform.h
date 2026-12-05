@@ -1,5 +1,17 @@
 #pragma once
 
+#if defined(_WIN32) && !defined(DOWS)
+#define PJ_DELIMITER_CHAR '\\'
+#define PJ_DELIMITER_STR "\\"
+#define PJ_DELIMITER_LCHAR L'\\'
+#define PJ_DELIMITER_LSTR L"\\"
+#else
+#define PJ_DELIMITER_CHAR '/'
+#define PJ_DELIMITER_STR "/"
+#define PJ_DELIMITER_LCHAR L'/'
+#define PJ_DELIMITER_LSTR L"/"
+#endif
+
 #ifndef _WIN32
 #include <alloca.h>
 #include <stdarg.h>
