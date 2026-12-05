@@ -1,0 +1,6 @@
+PJ {
+  global:
+    xWinMain;
+  local:
+    *;
+};

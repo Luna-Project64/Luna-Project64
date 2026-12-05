@@ -1,5 +1,7 @@
 #include "WinEscape.h"
 
+#ifndef DOWS
+
 #include <windows.h>
 #include <shellapi.h>
 #include <ShObjIdl.h>
@@ -474,3 +476,153 @@ namespace WinEscape
         }
     }
 }
+#else
+#include "StrKit.h"
+
+namespace
+{
+    struct WideFiles
+    {
+        wchar_t** paths;
+        int count;
+    };
+
+    extern "C"
+    {
+        int wine_portal_init();
+        int wine_portal_free(void* ptr);
+        int wine_portal_wide_open_native_for(const wchar_t* path);
+        int wine_portal_wide_open_files_dialog(void* hwndOwner, WinEscape::Wide::Filter* filters, int filtersCount, const wchar_t* initialDir, struct WideFiles* out);
+        int wine_portal_wide_save_file_dialog(void* hwndOwner, WinEscape::Wide::Filter* filters, int filtersCount, const wchar_t* defaultName, const wchar_t* initialDir, wchar_t** out);
+        int wine_portal_wide_choose_directory(void* hwndOwner, const wchar_t* title, const wchar_t* initialDir, wchar_t** out);
+        int wine_portal_utf8_open_native_for(const char* path);
+        int wine_portal_utf8_open_file_dialog(void* hwndOwner, bool fileMustExist, WinEscape::Utf8::Filter* filters, int filtersCount, const char* initialDir, char** out);
+        int wine_portal_utf8_save_file_dialog(void* hwndOwner, WinEscape::Utf8::Filter* filters, int filtersCount, const char* defaultName, const char* initialDir, char** out);
+        int wine_portal_utf8_choose_directory(void* hwndOwner, const wchar_t* title, const char* initialDir, char** out);
+    }
+}
+
+namespace WinEscape
+{
+    void Init()
+    {
+    }
+
+    namespace Wide
+    {
+        void OpenNativeFor(const wchar_t* path)
+        {
+            wine_portal_wide_open_native_for(path);
+        }
+
+        std::vector<std::wstring> OpenFilesDialog(void* hwndOwner, std::vector<Filter> filters, const wchar_t* initialDir)
+        {
+            struct WideFiles files = {};
+            if (0 == wine_portal_wide_open_files_dialog(hwndOwner, filters.data(), (int)filters.size(), initialDir, &files))
+            {
+                std::vector<std::wstring> results;
+                for (int i = 0; i < files.count; ++i)
+                {
+                    if (!files.paths[i])
+                        continue;
+
+                    results.push_back(files.paths[i]);
+                    wine_portal_free(files.paths[i]);
+                }
+
+                wine_portal_free(files.paths);
+                return results;
+            }
+            return {};
+        }
+
+        std::wstring SaveFileDialog(void* hwndOwner, std::vector<Filter> filters, const wchar_t* defaultName, const wchar_t* initialDir)
+        {
+            wchar_t* result = NULL;
+            if (0 == wine_portal_wide_save_file_dialog(hwndOwner, filters.data(), (int)filters.size(), defaultName, initialDir, &result))
+            {
+                std::wstring path;
+                if (result)
+                {
+                    path = result;
+                    wine_portal_free(result);
+                }
+                return path;
+            }
+            return {};
+        }
+
+        std::wstring ChooseDirectory(void* hwndOwner, const wchar_t* title, const wchar_t* initialDir)
+        {
+            wchar_t* result = NULL;
+            if (0 == wine_portal_wide_choose_directory(hwndOwner, title, initialDir, &result))
+            {
+                std::wstring path;
+                if (result)
+                {
+                    path = result;
+                    wine_portal_free(result);
+                }
+                return path;
+            }
+            return {};
+        }
+    }
+
+    namespace Utf8
+    {
+        void OpenNativeFor(const char* path)
+        {
+            wine_portal_utf8_open_native_for(path);
+        }
+
+        std::string OpenFileDialog(void* hwndOwner, bool fileMustExist, std::vector<Filter> filters, const char* initialDir)
+        {
+            char* result = NULL;
+            if (0 == wine_portal_utf8_open_file_dialog(hwndOwner, fileMustExist, filters.data(), (int)filters.size(), initialDir, &result))
+            {
+                std::string path;
+                if (result)
+                {
+                    path = result;
+                    wine_portal_free(result);
+                }
+                return path;
+            }
+            return {};
+        }
+
+        std::string SaveFileDialog(void* hwndOwner, std::vector<Filter> filters, const char* defaultName, const char* initialDir)
+        {
+            char* result = NULL;
+            if (0 == wine_portal_utf8_save_file_dialog(hwndOwner, filters.data(), (int)filters.size(), defaultName, initialDir, &result))
+            {
+                std::string path;
+                if (result)
+                {
+                    path = result;
+                    wine_portal_free(result);
+                }
+                return path;
+            }
+            return {};
+        }
+
+        std::string ChooseDirectory(void* hwndOwner, const wchar_t* title, const char* _initialDir)
+        {
+            char* result = NULL;
+            if (0 == wine_portal_utf8_choose_directory(hwndOwner, title, _initialDir, &result))
+            {
+                std::string path;
+                if (result)
+                {
+                    path = result;
+                    wine_portal_free(result);
+                }
+                return path;
+            }
+            return {};
+        }
+    }
+}
+#endif
