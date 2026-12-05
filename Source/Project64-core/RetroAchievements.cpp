@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 
 #include "RetroAchievements.h"
 
@@ -73,7 +74,7 @@ static void __cdecl GetEstimatedGameTitle(char* sNameOut)
         const char* sLastSlash = nullptr;
         const char* sFilename = g_sFileBeingLoaded;
         while (*sFilename) {
-            if (*sFilename == '\\')
+            if (*sFilename == PJ_DELIMITER_CHAR)
                 sLastSlash = sFilename;
 
             sFilename++;

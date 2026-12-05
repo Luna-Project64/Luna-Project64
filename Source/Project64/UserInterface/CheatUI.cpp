@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include <Project64-core/N64System/Enhancement/Enhancements.h>
 
 CCheatsUI::CCheatsUI(void) :
@@ -219,7 +220,7 @@ LRESULT CCheatList::OnChangeCodeExtension(UINT /*uMsg*/, WPARAM /*wParam*/, LPAR
 
     CEnhancementCodeEx(Enhancement).DoModal();
     stdstr Name = Enhancement->GetNameAndExtension();
-    const char * ChildName = strrchr(Name.c_str(), '\\');
+    const char * ChildName = strrchr(Name.c_str(), PJ_DELIMITER_CHAR);
     if (ChildName != nullptr)
     {
         Name = &ChildName[1];
@@ -420,7 +421,7 @@ void CCheatList::AddCodeLayers(LPARAM Enhancement, const std::wstring &Name, HTR
     wchar_t Text[500], Item[500];
     if (Name.length() > ((sizeof(Text) / sizeof(Text[0])) - 5)) { g_Notify->BreakPoint(__FILE__, __LINE__); }
     wcscpy(Text, Name.c_str());
-    if (wcschr(Text, L'\\')) { *wcschr(Text, L'\\') = 0; }
+    if (wcschr(Text, PJ_DELIMITER_LCHAR)) { *wcschr(Text, PJ_DELIMITER_LCHAR) = 0; }
 
     tv.item.mask = TVIF_TEXT;
     tv.item.pszText = Item;

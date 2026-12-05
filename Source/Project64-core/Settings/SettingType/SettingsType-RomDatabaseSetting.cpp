@@ -1,11 +1,12 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include "SettingsType-RomDatabaseSetting.h"
 
 CSettingTypeRomDatabaseSetting::CSettingTypeRomDatabaseSetting(const char * SectionIdent, const char * Name, uint32_t DefaultValue, bool DeleteOnDefault) :
     CSettingTypeRomDatabase(Name, DefaultValue, DeleteOnDefault),
     m_SectionIdent(SectionIdent)
 {
-    m_SectionIdent.Replace("\\", "-");
+    m_SectionIdent.Replace(PJ_DELIMITER_STR, "-");
     if (!m_VideoSetting || !m_AudioSetting)
     {
         m_VideoSetting = IsVideoSetting(m_SectionIdent.c_str());
@@ -18,7 +19,7 @@ CSettingTypeRomDatabaseSetting::CSettingTypeRomDatabaseSetting(const char * Sect
     CSettingTypeRomDatabase(Name, DefaultValue, DeleteOnDefault),
     m_SectionIdent(SectionIdent)
 {
-    m_SectionIdent.Replace("\\", "-");
+    m_SectionIdent.Replace(PJ_DELIMITER_STR, "-");
     if (!m_VideoSetting || !m_AudioSetting)
     {
         m_VideoSetting = IsVideoSetting(m_SectionIdent.c_str());
@@ -31,7 +32,7 @@ CSettingTypeRomDatabaseSetting::CSettingTypeRomDatabaseSetting(const char * Sect
     CSettingTypeRomDatabase(Name, DefaultValue, DeleteOnDefault),
     m_SectionIdent(SectionIdent)
 {
-    m_SectionIdent.Replace("\\", "-");
+    m_SectionIdent.Replace(PJ_DELIMITER_STR, "-");
     if (!m_VideoSetting || !m_AudioSetting)
     {
         m_VideoSetting = IsVideoSetting(m_SectionIdent.c_str());
@@ -44,7 +45,7 @@ CSettingTypeRomDatabaseSetting::CSettingTypeRomDatabaseSetting(const char * Sect
     CSettingTypeRomDatabase(Name, DefaultSetting, DeleteOnDefault),
     m_SectionIdent(SectionIdent)
 {
-    m_SectionIdent.Replace("\\", "-");
+    m_SectionIdent.Replace(PJ_DELIMITER_STR, "-");
     if (!m_VideoSetting || !m_AudioSetting)
     {
         m_VideoSetting = IsVideoSetting(m_SectionIdent.c_str());

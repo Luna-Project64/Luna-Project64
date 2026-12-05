@@ -89,11 +89,7 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
     SHGetFolderPathA(NULL, CSIDL_APPDATA, NULL, 0, AppdataPath);
 
     size_t len = strlen(AppdataPath);
-#ifdef DOWS
-    AppdataPath[len + 0] = '/';
-#else
-    AppdataPath[len + 0] = '\\';
-#endif
+    AppdataPath[len + 0] = PJ_DELIMITER_CHAR;
     AppdataPath[len + 1] = '\0';
 
     CPath LunaConfigAppdataPath(AppdataPath);
@@ -149,13 +145,13 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
     AddHandler(SupportFile_AudioRDB, new CSettingTypeApplicationPath("Settings", "AudioRDB", SupportFile_AudioRDBDefault));
     AddHandler(SupportFile_AudioRDBDefault, new CSettingTypeAppdataPath("Config", "Audio.rdb"));
     AddHandler(SupportFile_CheatDir, new CSettingTypeApplicationPath("Settings", "CheatDir", SupportFile_CheatDirDefault));
-    AddHandler(SupportFile_CheatDirDefault, new CSettingTypeRelativePath("Config\\Cheats", ""));
+    AddHandler(SupportFile_CheatDirDefault, new CSettingTypeRelativePath("Config" PJ_DELIMITER_STR "Cheats", ""));
     AddHandler(SupportFile_UserCheatDir, new CSettingTypeApplicationPath("Settings", "UserCheatDir", SupportFile_UserCheatDirDefault));
-    AddHandler(SupportFile_UserCheatDirDefault, new CSettingTypeAppdataPath("Config\\Cheats-User", ""));
+    AddHandler(SupportFile_UserCheatDirDefault, new CSettingTypeAppdataPath("Config" PJ_DELIMITER_STR "Cheats-User", ""));
     AddHandler(SupportFile_EnhancementDir, new CSettingTypeApplicationPath("Settings", "EnhancementDir", SupportFile_EnhancementDirDefault));
-    AddHandler(SupportFile_EnhancementDirDefault, new CSettingTypeRelativePath("Config\\Enhancements", ""));
+    AddHandler(SupportFile_EnhancementDirDefault, new CSettingTypeRelativePath("Config" PJ_DELIMITER_STR "Enhancements", ""));
     AddHandler(SupportFile_UserEnhancementDir, new CSettingTypeApplicationPath("Settings", "UserEnhancementDir", SupportFile_UserEnhancementDirDefault));
-    AddHandler(SupportFile_UserEnhancementDirDefault, new CSettingTypeAppdataPath("Config\\Enhancements-User", ""));
+    AddHandler(SupportFile_UserEnhancementDirDefault, new CSettingTypeAppdataPath("Config" PJ_DELIMITER_STR "Enhancements-User", ""));
 	AddHandler(SupportFile_Notes, new CSettingTypeApplicationPath("Settings", "Notes", SupportFile_NotesDefault));
     AddHandler(SupportFile_NotesDefault, new CSettingTypeAppdataPath("Config", "Project64.rdn"));
     AddHandler(SupportFile_ExtInfo, new CSettingTypeApplicationPath("Settings", "ExtInfo", SupportFile_ExtInfoDefault));
@@ -435,12 +431,12 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
 
     // Plugin
 #ifdef _WIN32
-    AddHandler(Plugin_RSP_Current, new CSettingTypeApplication("Plugin", "RSP Dll", "RSP\\parallel-rsp.dll"));
+    AddHandler(Plugin_RSP_Current, new CSettingTypeApplication("Plugin", "RSP Dll", "RSP" PJ_DELIMITER_STR "parallel-rsp.dll"));
 
-    AddHandler(Plugin_GFX_Default, new CSettingTypeApplication("Plugin", "Graphics Dll Default", "GFX\\GLideN64.dll"));
+    AddHandler(Plugin_GFX_Default, new CSettingTypeApplication("Plugin", "Graphics Dll Default", "GFX" PJ_DELIMITER_STR "GLideN64.dll"));
     AddHandler(Plugin_GFX_Current, new CSettingTypeApplication("Plugin", "Graphics Dll", Plugin_GFX_Default));
-    AddHandler(Plugin_AUDIO_Current, new CSettingTypeApplication("Plugin", "Audio Dll", "Audio\\AziAudio.dll"));
-    AddHandler(Plugin_CONT_Default, new CSettingTypeApplication("Plugin", "Controller Dll Default", "Input\\NRage_Input_V2.4.dll"));
+    AddHandler(Plugin_AUDIO_Current, new CSettingTypeApplication("Plugin", "Audio Dll", "Audio" PJ_DELIMITER_STR "AziAudio.dll"));
+    AddHandler(Plugin_CONT_Default, new CSettingTypeApplication("Plugin", "Controller Dll Default", "Input" PJ_DELIMITER_STR "NRage_Input_V2.4.dll"));
     AddHandler(Plugin_CONT_Current, new CSettingTypeApplication("Plugin", "Controller Dll", Plugin_CONT_Default));
 #endif
     AddHandler(Plugin_RSP_CurVer, new CSettingTypeApplication("Plugin", "RSP Dll Ver", ""));

@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "SettingsType-Application.h"
 #include <Common/path.h>
+#include <Common/path.h>
 
 CIniFile * CSettingTypeApplication::m_SettingsIniFile = nullptr;
 
@@ -278,7 +279,7 @@ std::string CSettingTypeApplication::FixSectionName(const char * Section)
     {
         SectionName = "default";
     }
-    SectionName.Replace("\\", "-");
+    SectionName.Replace(PJ_DELIMITER_STR, "-");
     return SectionName;
 }
 

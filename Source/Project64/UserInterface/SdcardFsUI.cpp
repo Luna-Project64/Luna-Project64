@@ -752,7 +752,7 @@ void CSdcardFsUI::UploadSelected(const std::vector<std::wstring>& selectedHostPa
                     {
                         continue;
                     }
-                    std::wstring childHostPath = selectedHostPath + L"\\" + d_name;
+                    std::wstring childHostPath = selectedHostPath + PJ_DELIMITER_LSTR + d_name;
                     std::string childDestinationPath = destinationFile;
                     actions.push_back(Action{ std::move(childHostPath), std::move(childDestinationPath) });
                 }
@@ -884,7 +884,7 @@ void CSdcardFsUI::OnDownloadSelected()
 
         const std::string& filePath = action.from;
         std::wstring fileName = FileNameFromFsPath(filePath);
-        std::wstring destinationFile = action.to + L"\\" + fileName;
+        std::wstring destinationFile = action.to + PJ_DELIMITER_LSTR + fileName;
 
         FF::FILINFO fi;
         FF::FRESULT res = FF::f_stat(filePath.c_str(), &fi);

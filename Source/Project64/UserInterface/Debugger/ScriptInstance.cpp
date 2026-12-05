@@ -1,4 +1,5 @@
 #include <stdafx.h>
+#include <Common/path.h>
 #include <sys/stat.h>
 
 #include "ScriptInstance.h"
@@ -1941,7 +1942,7 @@ duk_ret_t CScriptInstance::js_FSReadDir(duk_context* ctx)
     duk_pop_n(ctx, nargs);
 
     WIN32_FIND_DATAA ffd;
-    HANDLE hFind = FindFirstFileA(stdstr_f("%s%s", path, "\\*").c_str(), &ffd);
+    HANDLE hFind = FindFirstFileA(stdstr_f("%s%s*", path, PJ_DELIMITER_STR).c_str(), &ffd);
 
     if (hFind == INVALID_HANDLE_VALUE)
     {

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/path.h>
 #include <Project64-core/N64System/Enhancement/Enhancement.h>
 #include <Project64-core/Settings/SettingType/SettingsType-GameSetting.h>
 #include <Project64-core/N64System/SystemGlobals.h>
@@ -12,7 +13,7 @@ const char * CEnhancement::EnhancementIdent = "Enhancement";
 static std::string GenerateKeyName(const char * Name, const char * Ident, const char * PostIdent)
 {
     stdstr KeyName(Name);
-    KeyName.Replace("\\", "_");
+    KeyName.Replace(PJ_DELIMITER_STR, "_");
     KeyName.Replace(" ", "_");
     if (KeyName.empty())
     {

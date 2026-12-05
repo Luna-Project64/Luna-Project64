@@ -1,5 +1,6 @@
 #include <Settings/Settings.h>
 #include <Common/Platform.h>
+#include <Common/path.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -146,7 +147,7 @@ void RegisterSetting(short SettingID, SETTING_DATA_TYPE Type, const char * Name,
     char FullCategory[400];
     if (Category && Category[0] != 0)
     {
-        _snprintf(FullCategory, sizeof(FullCategory), "%s\\%s", g_PluginSettingName, Category);
+        _snprintf(FullCategory, sizeof(FullCategory), "%s%s%s", g_PluginSettingName, PJ_DELIMITER_STR, Category);
     }
     else
     {
@@ -218,7 +219,7 @@ void RegisterSetting2(short SettingID, SETTING_DATA_TYPE Type, const char * Name
     char FullCategory[400];
     if (Category && Category[0] != 0)
     {
-        _snprintf(FullCategory, sizeof(FullCategory), "%s\\%s", g_PluginSettingName, Category);
+        _snprintf(FullCategory, sizeof(FullCategory), "%s%s%s", g_PluginSettingName, PJ_DELIMITER_STR, Category);
     }
     else
     {

@@ -61,13 +61,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lps
         if (GetModuleFileNameA(hInstance, currentPath, MAX_PATH_LENGTH) == 0) {
             MessageBox(NULL, L"Failed to get current executable path.", L"Updater error", MB_OK);
         }
-#ifdef DOWS
-        char* lastBackslash = strrchr(currentPath, '/');
-#else
-        char* lastBackslash = strrchr(currentPath, '\\');
-#endif
-        if (lastBackslash != NULL) {
-            *lastBackslash = '\0';
+        char* lastDelimiter = strrchr(currentPath, PJ_DELIMITER_CHAR);
+        if (lastDelimiter != NULL) {
+            *lastDelimiter = '\0';
         }
         SetCurrentDirectoryA(currentPath);
     }
