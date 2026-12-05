@@ -51,7 +51,12 @@ void CPluginList::AddPluginFromDir(CPath Dir)
         Dir.UpDirectory();
     }
 
+#ifdef DOWS
+    Dir.SetNameExtension("*.so");
+#else
     Dir.SetNameExtension("*.dll");
+#endif
+
     if (Dir.FindFirst())
     {
         HMODULE hLib = nullptr;

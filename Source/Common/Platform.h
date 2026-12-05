@@ -1,15 +1,17 @@
 #pragma once
 
-#if defined(_WIN32) && !defined(DOWS)
+#if defined(_WIN32)
 #define PJ_DELIMITER_CHAR '\\'
 #define PJ_DELIMITER_STR "\\"
 #define PJ_DELIMITER_LCHAR L'\\'
 #define PJ_DELIMITER_LSTR L"\\"
+#define DLL_NAME(v) v ".dll"
 #else
 #define PJ_DELIMITER_CHAR '/'
 #define PJ_DELIMITER_STR "/"
 #define PJ_DELIMITER_LCHAR L'/'
 #define PJ_DELIMITER_LSTR L"/"
+#define DLL_NAME(v) "lib" v ".so"
 #endif
 
 #ifndef _WIN32

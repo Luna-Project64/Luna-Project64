@@ -430,15 +430,13 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
     AddHandler(Debugger_TraceExceptionHandler, new CSettingTypeApplication("Logging", "Exception Handler", (uint32_t)g_ModuleLogLevel[TraceExceptionHandler]));
 
     // Plugin
-#ifdef _WIN32
-    AddHandler(Plugin_RSP_Current, new CSettingTypeApplication("Plugin", "RSP Dll", "RSP" PJ_DELIMITER_STR "parallel-rsp.dll"));
+    AddHandler(Plugin_RSP_Current, new CSettingTypeApplication("Plugin", "RSP Dll", "RSP" PJ_DELIMITER_STR DLL_NAME("parallel-rsp")));
 
-    AddHandler(Plugin_GFX_Default, new CSettingTypeApplication("Plugin", "Graphics Dll Default", "GFX" PJ_DELIMITER_STR "GLideN64.dll"));
+    AddHandler(Plugin_GFX_Default, new CSettingTypeApplication("Plugin", "Graphics Dll Default", "GFX" PJ_DELIMITER_STR DLL_NAME("GLideN64")));
     AddHandler(Plugin_GFX_Current, new CSettingTypeApplication("Plugin", "Graphics Dll", Plugin_GFX_Default));
-    AddHandler(Plugin_AUDIO_Current, new CSettingTypeApplication("Plugin", "Audio Dll", "Audio" PJ_DELIMITER_STR "AziAudio.dll"));
-    AddHandler(Plugin_CONT_Default, new CSettingTypeApplication("Plugin", "Controller Dll Default", "Input" PJ_DELIMITER_STR "NRage_Input_V2.4.dll"));
+    AddHandler(Plugin_AUDIO_Current, new CSettingTypeApplication("Plugin", "Audio Dll", "Audio" PJ_DELIMITER_STR DLL_NAME("AziAudio")));
+    AddHandler(Plugin_CONT_Default, new CSettingTypeApplication("Plugin", "Controller Dll Default", "Input" PJ_DELIMITER_STR DLL_NAME("NRage_Input_V2.4")));
     AddHandler(Plugin_CONT_Current, new CSettingTypeApplication("Plugin", "Controller Dll", Plugin_CONT_Default));
-#endif
     AddHandler(Plugin_RSP_CurVer, new CSettingTypeApplication("Plugin", "RSP Dll Ver", ""));
     AddHandler(Plugin_GFX_CurVer, new CSettingTypeApplication("Plugin", "Graphics Dll Ver", ""));
     AddHandler(Plugin_AUDIO_CurVer, new CSettingTypeApplication("Plugin", "Audio Dll Ver", ""));
