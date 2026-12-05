@@ -187,7 +187,7 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
                 char LocalPath[1024];
                 SHGetFolderPathA(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, LocalPath);
                 PathAppendA(LocalPath, "VirtualStore");
-                char* ptr = strstr(PrevDirChar, "Project64");
+                char* ptr = strstr((char*) PrevDirChar, "Project64");
                 if (ptr != NULL) {
                     PathAppendA(LocalPath, ptr);
                     try {
