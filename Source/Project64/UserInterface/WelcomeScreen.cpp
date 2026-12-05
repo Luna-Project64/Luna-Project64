@@ -161,19 +161,19 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
     }
 
     CPath PrevDir(GetCWindowText(GetDlgItem(IDC_PREV_DIR)).c_str(), "");
-    std::string DriveDirectoryStr = PrevDir.GetDriveDirectory();
-    if (DriveDirectoryStr != "\\") {
+    if (PrevDir.DirectoryExists()) {
+        std::string PrevDirStr = PrevDir.GetDriveDirectory();
+        if (!PrevDirStr.empty() && PrevDirStr.back() != '\\') {
+            PrevDirStr += "\\";
+        }
         PrevDir.AppendDirectory("Save");
         if (PrevDir.DirectoryExists())
         {
-            std::string DriveDirectoryStr = PrevDir.GetDriveDirectory();
-            char* PrevDirChar = const_cast<char*>(DriveDirectoryStr.c_str());
-
             CPath AppdataPath(g_Settings->LoadStringVal(Cmd_AppdataDirectory));
             CPath FullPath(g_Settings->LoadStringVal(Cmd_AppdataDirectory));
             FullPath.AppendDirectory("Save");
 
-            strcat(PrevDirChar, "\\");
+            const char* PrevDirChar = PrevDirStr.c_str();
             try {
                 std::filesystem::copy(PrevDirChar, static_cast<const char*>(FullPath), std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing);
             }
