@@ -86,7 +86,7 @@ public:
     void  RomBrowserMaximize(bool Mazimize);
     bool  RomBrowserVisible(void);
     bool  RomListDrawItem(int idCtrl, uint32_t lParam);
-    bool  RomListNotify(int idCtrl, uint32_t pnmh);
+    bool  RomListNotify(WPARAM wParam, LPARAM lParam);
     bool  RomBrowserCommand(uint32_t wParam);
     void  SaveRomListColoumnInfo(void);
     void  SelectRomDir(void);

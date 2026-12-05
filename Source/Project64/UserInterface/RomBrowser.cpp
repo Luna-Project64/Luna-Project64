@@ -678,7 +678,7 @@ bool CRomBrowser::RomListDrawItem(int32_t idCtrl, uint32_t lParam)
     return true;
 }
 
-bool CRomBrowser::RomListNotify(int32_t idCtrl, uint32_t pnmh)
+bool CRomBrowser::RomListNotify(WPARAM idCtrl, LPARAM pnmh)
 {
     if (idCtrl != IDC_ROMLIST) { return false; }
     if (!RomBrowserVisible()) { return false; }
