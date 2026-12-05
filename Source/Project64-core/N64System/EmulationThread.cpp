@@ -72,9 +72,15 @@ void CN64System::CloseCpu()
             return;
         }
     }
+    bool threadKilled = hThread != nullptr && hThread->isRunning();
     CpuStopped();
     WriteTrace(TraceN64System, TraceDebug, "Deleting thread object");
     delete hThread;
+    if (threadKilled)
+    {
+        WriteTrace(TraceN64System, TraceWarning, "Emulation thread was terminated, closing audio plugin");
+        m_Plugins->Audio()->RomClose(m_Plugins->MainWindow());
+    }
     WriteTrace(TraceN64System, TraceDebug, "Done");
     g_SummerCart->Reset();
 }
