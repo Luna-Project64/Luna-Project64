@@ -30,7 +30,8 @@ extern bool ShadowRamEnabled;
 
 static BOOL WINAPI xDllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved ){ return TRUE; }
 
-extern "C" int dows_dll_register(const char* name, void* dllMain);
+extern "C" int dows_dll_register(const char* name, void* dllMain, HMODULE hm);
+__attribute__((visibility("hidden"))) IMAGE_DOS_HEADER __ImageBase;
 
 static int _key = 0;
 
@@ -41,7 +42,7 @@ static void _enter()
     if (!dladdr((void *)_enter, &info))
         abort();
 
-    _key = dows_dll_register(info.dli_fname, (void*) xDllMain);
+    _key = dows_dll_register(info.dli_fname, (void*) xDllMain, (HMODULE) &__ImageBase);
 }
 
 extern "C" int WINAPI xWinMain(HINSTANCE hInstance, int __argc, char **__argv)

@@ -48,7 +48,7 @@ private:
     bool AddEnhancement(const CEnhancement & Details);
     void OpenFile(void);
     bool MoveToSection(const char * Section, bool ChangeCurrentSection);
-    int GetStringFromFile(char * & String, std::unique_ptr<char> & Data, int & MaxDataSize, int & DataSize, int & ReadPos);
+    int GetStringFromFile(char * & String, std::unique_ptr<char[]> & Data, int & MaxDataSize, int & DataSize, int & ReadPos);
     const char * CleanLine(char * Line);
     void fInsertSpaces(int32_t Pos, int32_t NoOfSpaces);
     void ClearSectionPosList(long FilePos);

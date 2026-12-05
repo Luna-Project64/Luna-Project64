@@ -165,7 +165,7 @@ bool CEnhancmentFile::MoveToSection(const char * Section, bool ChangeCurrentSect
         m_EnhancementList.clear();
     }
 
-    std::unique_ptr<char> Data;
+    std::unique_ptr<char[]> Data;
     char * Input = nullptr;
     int MaxDataSize = 0, DataSize = 0, ReadPos = 0, result;
 
@@ -365,7 +365,7 @@ void CEnhancmentFile::SaveCurrentSection(void)
         m_File.Seek(0, CFileBase::end);
 
         int len = (int)m_CurrentSection.length() + (lineFeedLen * 2) + 5;
-        std::unique_ptr<char> SectionName(new char[len]);
+        std::unique_ptr<char[]> SectionName(new char[len]);
         if (m_File.GetLength() < (int)strlen(m_LineFeed))
         {
             sprintf(SectionName.get(), "[%s]%s", m_CurrentSection.c_str(), m_LineFeed);
@@ -386,7 +386,7 @@ void CEnhancmentFile::SaveCurrentSection(void)
         m_File.Seek(m_CurrentSectionFilePos, CFileBase::begin);
 
         int MaxDataSize = 0, DataSize = 0, ReadPos = 0, result;
-        std::unique_ptr<char> Data;
+        std::unique_ptr<char[]> Data;
         char * Input = nullptr;
 
         // Skip first line as it is the section name
@@ -421,7 +421,7 @@ void CEnhancmentFile::SaveCurrentSection(void)
     m_File.Write(Section.data(), Section.length());
 }
 
-int CEnhancmentFile::GetStringFromFile(char * & String, std::unique_ptr<char> & Data, int & MaxDataSize, int & DataSize, int & ReadPos)
+int CEnhancmentFile::GetStringFromFile(char * & String, std::unique_ptr<char[]> & Data, int & MaxDataSize, int & DataSize, int & ReadPos)
 {
     enum { BufferIncrease = 0x2000 };
     if (MaxDataSize == 0)
