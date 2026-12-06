@@ -3,6 +3,7 @@
 
 #include "Common/StrKit.h"
 #include "Common/path.h"
+#include "Common/Platform.h"
 
 static ProfileSelection::CpuMode toCpuMode(const std::string& name)
 {
@@ -346,10 +347,11 @@ static ProfileSelection::GraphicsCfg curGraphicsMode()
     std::string gfxPlugin = g_Settings->LoadStringVal(Plugin_GFX_Current);
     if (useHleGfx)
     {
-        if (gfxPlugin == "GFX" PJ_DELIMITER_STR "GLideN64.dll")
+        if (gfxPlugin == "GFX" PJ_DELIMITER_STR DLL_NAME("GLideN64"))
         {
 			GLideN64Config pluginCfg{};
-			g_Plugins->Gfx()->LunaLoadConfig(nullptr, &pluginCfg);
+            if (auto gfx = g_Plugins->Gfx())
+			    gfx->LunaLoadConfig(nullptr, &pluginCfg);
 
             if (!pluginCfg.EmuDefault || !pluginCfg.FbDefault)
             {
@@ -380,7 +382,7 @@ static ProfileSelection::GraphicsCfg curGraphicsMode()
     }
     else
     {
-        if (gfxPlugin == "GFX" PJ_DELIMITER_STR "pj64-parallel-rdp.dll")
+        if (gfxPlugin == "GFX" PJ_DELIMITER_STR DLL_NAME("pj64-parallel-rdp"))
         {
             cfg.mode = ProfileSelection::GraphicsMode::LLE;
             return cfg;
@@ -400,11 +402,11 @@ static void apply(ProfileSelection::GraphicsCfg cfg)
     case ProfileSelection::GraphicsMode::Framebuffer:
     case ProfileSelection::GraphicsMode::FramebufferDepth:
         g_Settings->SaveBool(Plugin_UseHleGfx, true);
-        g_Settings->SaveString(Plugin_GFX_Current, "GFX" PJ_DELIMITER_STR "GLideN64.dll");
+        g_Settings->SaveString(Plugin_GFX_Current, "GFX" PJ_DELIMITER_STR DLL_NAME("GLideN64"));
         break;
     case ProfileSelection::GraphicsMode::LLE:
         g_Settings->SaveBool(Plugin_UseHleGfx, false);
-        g_Settings->SaveString(Plugin_GFX_Current, "GFX" PJ_DELIMITER_STR "pj64-parallel-rdp.dll");
+        g_Settings->SaveString(Plugin_GFX_Current, "GFX" PJ_DELIMITER_STR DLL_NAME("pj64-parallel-rdp"));
         break;
     case ProfileSelection::GraphicsMode::Custom:
         return;

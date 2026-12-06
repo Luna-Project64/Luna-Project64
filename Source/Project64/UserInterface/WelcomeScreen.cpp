@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include <Common/path.h>
+#include <Common/Platform.h>
 #include <Common/WinEscape.h>
 #include "WelcomeScreen.h"
 #include "resource.h"
@@ -223,27 +224,23 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
             return FALSE;
         }
     }
-    string Project64VideoPluginPath = g_Settings->LoadStringVal(Plugin_GFX_Default);
-    if (Project64VideoPluginPath.find("Project64-Video") == string::npos) {
-        Project64VideoPluginPath = "GFX" PJ_DELIMITER_STR "Project64-Video.dll";
-    }
 
     switch (selectedIndexInput)
     {
     case 0:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "NRage_Input_V2.4.dll"); //NRage
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("NRage_Input_V2.4")); //NRage
         break;
     case 1:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "Luna's DirectInput8.dll"); //Luna
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("Luna's DirectInput8")); //Luna
         break;
     case 2:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "LMapper.dll"); //LMapper
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("LMapper")); //LMapper
         break;
     case 3:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "pj64-wiiu-gcn.dll"); //pj64-wiiu-gcn
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("pj64-wiiu-gcn")); //pj64-wiiu-gcn
         break;
     case 4:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR "pj64raphnetraw_1player.dll"); //RaphnetRaw
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("pj64raphnetraw_1player")); //RaphnetRaw
         break;
     }
     g_Settings->SaveString(Plugin_CONT_Current, g_Settings->LoadStringVal(Plugin_CONT_Default));
