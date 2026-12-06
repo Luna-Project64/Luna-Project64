@@ -8,7 +8,7 @@ class RomInformation
     CN64Rom *     m_pRomInfo;
     CN64Disk *    m_pDiskInfo;
 
-    static DWORD CALLBACK RomInfoProc(HWND, DWORD, DWORD, DWORD);
+    static INT_PTR CALLBACK RomInfoProc(HWND, UINT, WPARAM, LPARAM);
 
 public:
     RomInformation(const char* RomFile);
