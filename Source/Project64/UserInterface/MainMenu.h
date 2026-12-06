@@ -12,7 +12,7 @@ public:
     ~CMainMenu();
 
     int ProcessAccelerator(HWND hWnd, void* lpMsg);
-    bool ProcessMessage(HWND hWnd, DWORD wNotifyCode, DWORD wID, DWORD lParam);
+    bool ProcessMessage(HWND hWnd, DWORD wNotifyCode, DWORD wID, LPARAM lParam);
     void ResetMenu(void);
     void ResetAccelerators(void) { m_ResetAccelerators = true; }
 

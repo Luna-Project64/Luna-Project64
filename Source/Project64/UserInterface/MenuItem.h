@@ -69,7 +69,7 @@ public:
 
 
     virtual int  ProcessAccelerator(HWND hWnd, void * lpMsg ) = 0; // Pure virtual draw() function
-    virtual bool ProcessMessage(HWND hWnd, DWORD wNotifyCode, DWORD wID, DWORD lParam) = 0; // Pure virtual draw() function
+    virtual bool ProcessMessage(HWND hWnd, DWORD wNotifyCode, DWORD wID, LPARAM lParam) = 0; // Pure virtual draw() function
     virtual void ResetMenu(void) = 0; // Pure virtual draw() function
 	HMENU GetHandle (void) { return m_MenuHandle; }
 };

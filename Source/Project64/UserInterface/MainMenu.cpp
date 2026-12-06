@@ -328,7 +328,7 @@ static void invokeDefaultOpenAction(const char* path)
     ShellExecuteA(NULL, NULL, path, NULL, NULL, SW_SHOWNORMAL);
 }
 
-bool CMainMenu::ProcessMessage(HWND hWnd, DWORD /*FromAccelerator*/, DWORD MenuID, DWORD lparam)
+bool CMainMenu::ProcessMessage(HWND hWnd, DWORD /*FromAccelerator*/, DWORD MenuID, LPARAM lparam)
 {
     switch (MenuID)
     {
