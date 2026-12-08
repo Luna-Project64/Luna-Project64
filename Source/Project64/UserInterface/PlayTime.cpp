@@ -145,6 +145,7 @@ void CPlayTime::Start(void)
             Stats.LastPlayed = IniGetUInt(Ini, Section, "Last Played");
             std::string CannonStars = Ini.GetString(Section, "Cannon Stars", "");
             Stats.CannonStars = CannonStars.empty() ? -1 : atoi(CannonStars.c_str());
+            Stats.Decomp = Ini.GetString(Section, "Decomp", "0") == "1";
         }
     }
 
@@ -267,6 +268,11 @@ void CPlayTime::TrackCourse(uint32_t Seconds)
     // Called with m_CS held, after Seconds were added to the current session
     if (!CSm64Probe::Supported())
     {
+        GameStatsMap::iterator Game = m_Stats.find(m_SessionKey);
+        if (Game != m_Stats.end() && CSm64Probe::IsDecomp())
+        {
+            Game->second.Decomp = true;
+        }
         return;
     }
     CSm64Probe::Names Names;
@@ -385,7 +391,7 @@ void CPlayTime::ThreadProc(void)
         GameStatsMap::iterator itr = m_Stats.find(m_SessionKey);
         if (itr == m_Stats.end())
         {
-            GameStats NewStats = { "", 0, 0, 0, TimeNow, TimeNow, -1 };
+            GameStats NewStats = { "", 0, 0, 0, TimeNow, TimeNow, -1, false };
             itr = m_Stats.insert(GameStatsMap::value_type(m_SessionKey, NewStats)).first;
         }
 
@@ -505,6 +511,10 @@ void CPlayTime::Flush(void)
     if (Stats.CannonStars >= 0)
     {
         Ini.SaveString(Section, "Cannon Stars", stdstr_f("%d", Stats.CannonStars).c_str());
+    }
+    if (Stats.Decomp)
+    {
+        Ini.SaveString(Section, "Decomp", "1");
     }
     Ini.FlushChanges();
 }

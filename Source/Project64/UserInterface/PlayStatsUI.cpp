@@ -101,7 +101,10 @@ int CPlayStatsDlg::SelectedGame(void)
 void CPlayStatsDlg::UpdateStarButton(void)
 {
     int Game = SelectedGame();
-    GetDlgItem(IDC_STATS_STARS).EnableWindow(Game >= 0 && !CPlayTime::Get().GetCourseTimes(m_Keys[Game]).empty());
+    bool HaveTimes = Game >= 0 && !CPlayTime::Get().GetCourseTimes(m_Keys[Game]).empty();
+    GetDlgItem(IDC_STATS_STARS).EnableWindow(HaveTimes);
+    GetDlgItem(IDC_STATS_NOTE).SetWindowText(!HaveTimes && Game >= 0 && m_Games[Game].Decomp ?
+        L"Course times aren't available for decomp hacks." : L"");
 }
 
 void CPlayStatsDlg::ShowStarTimes(void)

@@ -55,6 +55,8 @@ public:
 
     // Any thread
     static bool Supported(void);
+    // An SM64 ROM (by header game code) whose engine isn't the vanilla US one
+    static bool IsDecomp(void);
     static Snapshot GetSnapshot(void);
     static bool GetNames(Names & Out);
 
@@ -82,6 +84,7 @@ private:
 
     static CriticalSection m_CS;
     static bool m_Supported;
+    static bool m_IsDecomp;
     static uint32_t m_ViCount;
     static Snapshot m_Snapshot;
 };

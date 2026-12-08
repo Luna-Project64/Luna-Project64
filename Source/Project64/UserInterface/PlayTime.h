@@ -23,6 +23,7 @@ public:
         uint32_t FirstPlayed;
         uint32_t LastPlayed;
         int CannonStars; // SM64 hacks: 1 = cannon bits are stars, 0 = they aren't, -1 = unknown
+        bool Decomp; // SM64 decomp hack: no per-course times
     };
     typedef std::map<std::string, GameStats> GameStatsMap;
 

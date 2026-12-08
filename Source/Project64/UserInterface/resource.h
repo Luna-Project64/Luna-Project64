@@ -1023,6 +1023,7 @@
 #define IDC_CAL_DAY_TITLE               1780
 #define IDC_CAL_DAY_LIST                1781
 #define IDC_STATS_CALENDAR              1782
+#define IDC_STATS_NOTE                  1783
 #define ID_POPUPMENU_COMPLETED          40170
 #define ID_POPUPMENU_PIN                40171
 
@@ -1032,7 +1033,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        234
 #define _APS_NEXT_COMMAND_VALUE         40172
-#define _APS_NEXT_CONTROL_VALUE         1783
+#define _APS_NEXT_CONTROL_VALUE         1784
 #define _APS_NEXT_SYMED_VALUE           102
 #endif
 #endif

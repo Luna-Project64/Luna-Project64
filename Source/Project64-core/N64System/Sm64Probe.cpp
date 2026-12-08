@@ -19,6 +19,7 @@ static const uint32_t SM64_ActNameTable = 0x0001192C;     // in segment 2, 15 * 
 
 CriticalSection CSm64Probe::m_CS;
 bool CSm64Probe::m_Supported = false;
+bool CSm64Probe::m_IsDecomp = false;
 uint32_t CSm64Probe::m_ViCount = 0;
 CSm64Probe::Snapshot CSm64Probe::m_Snapshot = { false, 0, 0, 0 };
 int CSm64Probe::m_CannonStars = -1;
@@ -207,9 +208,10 @@ static uint32_t CountReferences(const uint32_t * Words, uint32_t WordCount, uint
 
 void CSm64Probe::RomOpened(const uint8_t * Rom, uint32_t RomSize)
 {
-    bool Supported = false;
+    bool Supported = false, IsSm64 = false;
     if (Rom != nullptr && RomSize >= 0x200000)
     {
+        IsSm64 = ReadU8(Rom, 0x3B) == 'N' && ReadU8(Rom, 0x3C) == 'S' && ReadU8(Rom, 0x3D) == 'M';
         // The engine code lives in the first 2MB, the ROM image is word swapped to native order
         const uint32_t * Words = (const uint32_t *)Rom;
         uint32_t WordCount = 0x200000 / sizeof(uint32_t);
@@ -221,6 +223,7 @@ void CSm64Probe::RomOpened(const uint8_t * Rom, uint32_t RomSize)
 
     CGuard Guard(m_CS);
     m_Supported = Supported;
+    m_IsDecomp = IsSm64 && !Supported;
     m_ViCount = 0;
     m_Snapshot.Valid = false;
     m_HaveNames = false;
@@ -325,6 +328,12 @@ bool CSm64Probe::Supported(void)
 {
     CGuard Guard(m_CS);
     return m_Supported;
+}
+
+bool CSm64Probe::IsDecomp(void)
+{
+    CGuard Guard(m_CS);
+    return m_IsDecomp;
 }
 
 CSm64Probe::Snapshot CSm64Probe::GetSnapshot(void)
