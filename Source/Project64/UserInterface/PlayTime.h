@@ -81,7 +81,6 @@ private:
     std::map<std::string, CourseTimeMap> m_CourseTimes;
     std::map<std::string, CSm64Probe::Names> m_StarNames;
     std::set<std::string> m_Completed;
-    bool m_SessionNamesSaved;
     DailyStatsMap m_Daily;
     std::set<std::string> m_DirtyDays;
     HANDLE m_Thread;

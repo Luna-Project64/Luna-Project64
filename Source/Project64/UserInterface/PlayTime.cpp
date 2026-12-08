@@ -14,7 +14,6 @@ CPlayTime::CPlayTime(void) :
     m_Thread(nullptr),
     m_StopEvent(nullptr),
     m_InSession(false),
-    m_SessionNamesSaved(false),
     m_SessionSeconds(0),
     m_UnflushedSeconds(0)
 {
@@ -271,10 +270,13 @@ void CPlayTime::TrackCourse(uint32_t Seconds)
         return;
     }
     CSm64Probe::Names Names;
-    if (!m_SessionNamesSaved && CSm64Probe::GetNames(Names))
+    if (CSm64Probe::GetNames(Names))
     {
-        SaveStarNames(Names);
-        m_SessionNamesSaved = true;
+        std::map<std::string, CSm64Probe::Names>::const_iterator Saved = m_StarNames.find(m_SessionKey);
+        if (Saved == m_StarNames.end() || Saved->second != Names)
+        {
+            SaveStarNames(Names);
+        }
     }
     int CannonStars = CSm64Probe::GetCannonStars();
     GameStatsMap::iterator Game = m_Stats.find(m_SessionKey);
@@ -427,7 +429,6 @@ void CPlayTime::ThreadProc(void)
 void CPlayTime::BeginSession(void)
 {
     m_InSession = true;
-    m_SessionNamesSaved = false;
     m_SessionKey = g_Settings->LoadStringVal(Game_IniKey);
     m_SessionSeconds = 0;
     m_UnflushedSeconds = 0;

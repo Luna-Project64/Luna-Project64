@@ -34,6 +34,23 @@ public:
     {
         std::string Course[CourseCount];
         std::string Act[16][6];
+
+        bool operator==(const Names & Other) const
+        {
+            for (int c = 0; c < CourseCount; c++)
+            {
+                if (Course[c] != Other.Course[c]) { return false; }
+            }
+            for (int c = 0; c < 16; c++)
+            {
+                for (int a = 0; a < 6; a++)
+                {
+                    if (Act[c][a] != Other.Act[c][a]) { return false; }
+                }
+            }
+            return true;
+        }
+        bool operator!=(const Names & Other) const { return !(*this == Other); }
     };
 
     // Any thread
@@ -61,6 +78,7 @@ private:
     static int m_CannonStars;
     static bool m_HaveNames;
     static Names m_Names;
+    static Names m_PendingNames;
 
     static CriticalSection m_CS;
     static bool m_Supported;

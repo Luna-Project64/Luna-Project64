@@ -24,6 +24,7 @@ CSm64Probe::Snapshot CSm64Probe::m_Snapshot = { false, 0, 0, 0 };
 int CSm64Probe::m_CannonStars = -1;
 bool CSm64Probe::m_HaveNames = false;
 CSm64Probe::Names CSm64Probe::m_Names;
+CSm64Probe::Names CSm64Probe::m_PendingNames;
 
 // RDRAM is stored as native 32 bit words
 static inline uint8_t ReadU8(const uint8_t * Rdram, uint32_t Addr) { return Rdram[Addr ^ 3]; }
@@ -33,6 +34,14 @@ static inline uint32_t ReadU32(const uint8_t * Rdram, uint32_t Addr) { return *(
 std::string CSm64Probe::DecodeText(const uint8_t * Rdram, uint32_t RdramSize, uint32_t Addr)
 {
     // SM64 (US) character set, as used by course and act names
+    bool HasLower = false;
+    for (uint32_t i = 0; i < 100 && Addr + i < RdramSize; i++)
+    {
+        uint8_t c = ReadU8(Rdram, Addr + i);
+        if (c == 0xFF) { break; }
+        HasLower = HasLower || (c >= 0x24 && c <= 0x3D);
+    }
+
     std::string Text;
     for (uint32_t i = 0; i < 100 && Addr + i < RdramSize; i++)
     {
@@ -50,6 +59,9 @@ std::string CSm64Probe::DecodeText(const uint8_t * Rdram, uint32_t RdramSize, ui
             case 0x6F: Text += ','; break;
             case 0x9E: Text += ' '; break;
             case 0x9F: Text += '-'; break;
+            case 0xD0: Text += '/'; break;
+            case 0xD1: Text += HasLower ? "the" : "THE"; break;
+            case 0xD2: Text += HasLower ? "you" : "YOU"; break;
             case 0xE1: Text += '('; break;
             case 0xE3: Text += ')'; break;
             case 0xE4: Text += '+'; break;
@@ -150,8 +162,7 @@ bool CSm64Probe::ReadNames(const uint8_t * Rdram, uint32_t RdramSize, Names & Ou
             }
         }
     }
-    // Before segment 2 is loaded the tables are garbage; real ones name most courses
-    return MainCourses >= 8;
+    return MainCourses > 0;
 }
 
 bool CSm64Probe::GetNames(Names & Out)
@@ -213,6 +224,7 @@ void CSm64Probe::RomOpened(const uint8_t * Rom, uint32_t RomSize)
     m_ViCount = 0;
     m_Snapshot.Valid = false;
     m_HaveNames = false;
+    m_PendingNames = Names();
     m_CannonStars = -1;
 }
 
@@ -272,9 +284,9 @@ void CSm64Probe::OnViRefresh(const uint8_t * Rdram, uint32_t RdramSize)
     uint8_t Stars[CourseCount];
     bool HaveStars = Valid && ReadStars(Rdram, SaveFile, Stars);
 
-    // Names never change while a ROM runs, read them once segment 2 is in memory
+    // Hacks may load vanilla segment 2 first, so wait for the same names twice inside a course
     Names NewNames;
-    bool GotNames = !m_HaveNames && ReadNames(Rdram, RdramSize, NewNames);
+    bool GotNames = Valid && Course > 0 && ReadNames(Rdram, RdramSize, NewNames);
 
     // Some hacks count the cannon bit as an 8th star per course. The game's own
     // total (Mario's star counter) tells which counting the hack uses.
@@ -292,8 +304,12 @@ void CSm64Probe::OnViRefresh(const uint8_t * Rdram, uint32_t RdramSize)
     CGuard Guard(m_CS);
     if (GotNames)
     {
-        m_Names = NewNames;
-        m_HaveNames = true;
+        if (NewNames == m_PendingNames)
+        {
+            m_Names = NewNames;
+            m_HaveNames = true;
+        }
+        m_PendingNames = NewNames;
     }
     if (CannonStars >= 0)
     {
