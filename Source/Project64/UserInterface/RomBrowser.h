@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <vector>
 #include <Project64/Settings/UISettings.h>
 #include <Project64-core/RomList/RomList.h>
@@ -112,8 +113,11 @@ private:
     };
 
     int StarsCollected(const ROM_INFO * pRomInfo);
+    bool IsPinned(const ROM_INFO * pRomInfo) const;
+    void TogglePinned(const std::string & Key);
     static size_t NextFreeColumn(const ROMBROWSER_FIELDS_LIST & Fields);
     std::map<std::string, int> m_StarCount; // ROM file -> stars in its save, -1 if none
+    std::set<std::string> m_Pinned;
     void DrawRomListCell(HDC hDC, const RECT & rcCell, int32_t Column, const ROM_INFO * pRomInfo, const std::wstring & Text);
 
     enum

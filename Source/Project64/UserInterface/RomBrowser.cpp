@@ -25,6 +25,9 @@ CRomBrowser::CRomBrowser(HWND & MainWindow, HWND & StatusWindow, ProfileManager&
 
     GetFieldInfo(m_Fields);
     m_FieldType.resize(m_Fields.size());
+
+    strvector Pinned = stdstr(UISettingsLoadStringVal(RomBrowser_Pinned)).Tokenize(',');
+    m_Pinned.insert(Pinned.begin(), Pinned.end());
 }
 
 CRomBrowser::~CRomBrowser(void)
@@ -871,6 +874,23 @@ void CRomBrowser::DrawRomListCell(HDC hDC, const RECT & rcCell, int32_t Column, 
 
     RECT rcDraw = rcCell;
     rcDraw.right -= 3;
+    if (Column == 0 && IsPinned(pRomInfo))
+    {
+        int Size = rcCell.bottom - rcCell.top, Pin = Size * 3 / 5;
+        int X = rcCell.left + Size / 2, Y = rcCell.top + (Size - Pin) / 2;
+        HPEN hPen = CreatePen(PS_SOLID, 1, GetTextColor(hDC));
+        HBRUSH hBrush = CreateSolidBrush(GetTextColor(hDC));
+        HGDIOBJ OldPen = SelectObject(hDC, hPen), OldBrush = SelectObject(hDC, hBrush);
+        Ellipse(hDC, X - Pin / 4, Y, X + Pin / 4 + 1, Y + Pin / 2);
+        Rectangle(hDC, X - Pin / 3, Y + Pin / 2 - 1, X + Pin / 3 + 1, Y + Pin / 2 + Pin / 8 + 1);
+        MoveToEx(hDC, X, Y + Pin / 2, nullptr);
+        LineTo(hDC, X, Y + Pin + 1);
+        SelectObject(hDC, OldPen);
+        SelectObject(hDC, OldBrush);
+        DeleteObject(hPen);
+        DeleteObject(hBrush);
+        rcDraw.left += Size;
+    }
     DrawText(hDC, Text.c_str(), Text.length(), &rcDraw, DT_LEFT | DT_SINGLELINE | DT_NOPREFIX | DT_VCENTER | DT_WORD_ELLIPSIS);
 
     if (OldTextColor != CLR_INVALID)
@@ -947,6 +967,12 @@ int32_t CALLBACK CRomBrowser::RomList_CompareItems(uint32_t lParam1, uint32_t lP
     {
         return 0;
     }
+    bool Pinned1 = _this->IsPinned(&_this->m_RomInfo[lParam1]), Pinned2 = _this->IsPinned(&_this->m_RomInfo[lParam2]);
+    if (Pinned1 != Pinned2)
+    {
+        return Pinned1 ? -1 : 1;
+    }
+
     ROM_INFO * pRomInfo1 = &_this->m_RomInfo[SortFieldInfo->KeyAscend ? lParam1 : lParam2];
     ROM_INFO * pRomInfo2 = &_this->m_RomInfo[SortFieldInfo->KeyAscend ? lParam2 : lParam1];
     int32_t result;
@@ -1244,11 +1270,14 @@ void CRomBrowser::RomList_PopupMenu(uint32_t /*pnmh*/)
             }
         }
 
+        AppendMenu(hPopupMenu, MF_SEPARATOR, 0, nullptr);
+        bool Pinned = m_Pinned.find(m_SelectedRomKey) != m_Pinned.end();
+        AppendMenu(hPopupMenu, MF_STRING | (Pinned ? MF_CHECKED : MF_UNCHECKED), ID_POPUPMENU_PIN, L"Pin to Top");
+
         // Games with a star count can be marked as 100% complete, which turns their Stars cell green
         if (HasStars)
         {
             bool Completed = CPlayTime::Get().IsCompleted(m_SelectedRomKey);
-            AppendMenu(hPopupMenu, MF_SEPARATOR, 0, nullptr);
             AppendMenu(hPopupMenu, MF_STRING | (Completed ? MF_CHECKED : MF_UNCHECKED), ID_POPUPMENU_COMPLETED, L"100% Complete");
         }
     }
@@ -1262,10 +1291,35 @@ void CRomBrowser::RomList_PopupMenu(uint32_t /*pnmh*/)
     DestroyMenu(hMenu);
 }
 
+bool CRomBrowser::IsPinned(const ROM_INFO * pRomInfo) const
+{
+    return !m_Pinned.empty() && m_Pinned.find(CPlayTime::RomKey(pRomInfo->CRC1, pRomInfo->CRC2, pRomInfo->Country)) != m_Pinned.end();
+}
+
+void CRomBrowser::TogglePinned(const std::string & Key)
+{
+    if (!m_Pinned.erase(Key))
+    {
+        m_Pinned.insert(Key);
+    }
+    std::string Pinned;
+    for (std::set<std::string>::const_iterator itr = m_Pinned.begin(); itr != m_Pinned.end(); itr++)
+    {
+        Pinned += (Pinned.empty() ? "" : ",") + *itr;
+    }
+    UISettingsSaveString(RomBrowser_Pinned, Pinned);
+    RomList_SortList();
+    ListView_EnsureVisible(m_hRomList, ListView_GetNextItem(m_hRomList, -1, LVNI_SELECTED), FALSE);
+}
+
 void CRomBrowser::RomList_SortList(void)
 {
     SORT_FIELD SortFieldInfo;
+    SortFieldInfo._this = this;
+    SortFieldInfo.Key = -1;
+    SortFieldInfo.KeyAscend = true;
     m_UnknownGoodName = stdstr().FromUTF16(wGS(RB_NOT_GOOD_FILE).c_str());
+    ListView_SortItems(m_hRomList, RomList_CompareItems, &SortFieldInfo);
 
     for (int32_t count = NoOfSortKeys; count >= 0; count--)
     {
@@ -1458,6 +1512,15 @@ void CRomBrowser::HideRomList(void)
 
 bool CRomBrowser::RomBrowserCommand(uint32_t wParam)
 {
+    if (LOWORD(wParam) == ID_POPUPMENU_PIN)
+    {
+        if (!m_SelectedRomKey.empty())
+        {
+            TogglePinned(m_SelectedRomKey);
+        }
+        return true;
+    }
+
     if (LOWORD(wParam) == ID_POPUPMENU_COMPLETED)
     {
         if (!m_SelectedRomKey.empty())
