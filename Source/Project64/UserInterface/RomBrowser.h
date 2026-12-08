@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include <vector>
 #include <Project64/Settings/UISettings.h>
 #include <Project64-core/RomList/RomList.h>
@@ -107,8 +108,17 @@ private:
         RB_CartridgeID = 9, RB_Media = 10, RB_Country = 11,
         RB_Developer = 12, RB_Crc1 = 13, RB_Crc2 = 14,
         RB_CICChip = 15, RB_ReleaseDate = 16, RB_Genre = 17,
-        RB_Players = 18, RB_ForceFeedback = 19, RB_FileFormat = 20
+        RB_Players = 18, RB_ForceFeedback = 19, RB_FileFormat = 20,
+        RB_PlayTime = 21, RB_Stars = 22
     };
+
+    int StarsCollected(const ROM_INFO * pRomInfo);
+    bool IsPinned(const ROM_INFO * pRomInfo) const;
+    void TogglePinned(const std::string & Key);
+    static size_t NextFreeColumn(const ROMBROWSER_FIELDS_LIST & Fields);
+    std::map<std::string, int> m_StarCount; // ROM file -> stars in its save, -1 if none
+    std::set<std::string> m_Pinned;
+    void DrawRomListCell(HDC hDC, const RECT & rcCell, int32_t Column, const ROM_INFO * pRomInfo, const std::wstring & Text);
 
     enum
     {
@@ -158,6 +168,7 @@ private:
     ROMBROWSER_FIELDS_LIST m_Fields;
     FIELD_TYPE_LIST m_FieldType;
     std::string m_SelectedRom;
+    std::string m_SelectedRomKey; // Play stats key of the ROM the popup menu was opened on
     bool m_Visible;
     bool m_ShowingRomBrowser;
     bool m_AllowSelectionLastRom;
