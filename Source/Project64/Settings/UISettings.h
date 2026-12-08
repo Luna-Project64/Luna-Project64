@@ -50,6 +50,7 @@ enum UISettingID
     RomBrowser_SortFieldIndex,
     RomBrowser_SortAscendingIndex,
     RomBrowser_Maximized,
+    RomBrowser_Pinned,
 
     // Directory info
     Directory_LastSave,
