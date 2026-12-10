@@ -36,9 +36,9 @@ add_compile_options(
     -ggdb
     -ivfsoverlay ${CMAKE_SOURCE_DIR}/dows-release/win.yaml
     -I/dows
-    -fsanitize=address
+#    -fsanitize=address
 )
-add_link_options(-fsanitize=address)
+#add_link_options(-fsanitize=address)
 
 include_directories(SYSTEM dows-release/include dows-release/idl dows-release/include/atl ../Source)
 include_directories(../Source/3rdParty/zlib ../Source/3rdParty ../Source/Project64)
