@@ -114,6 +114,7 @@ static LRESULT CALLBACK RenderWndProc(const HWND hwnd, const UINT msg, const WPA
     }
     // Some 'fun' hacks to patch windows trying to acquire DC from the main thread while renderer actually exists on another thread
     case WM_PAINT:
+        ValidateRect(hwnd, nullptr);
         return 0; // do not draw
     case WM_ERASEBKGND:
         return 1; // erased
