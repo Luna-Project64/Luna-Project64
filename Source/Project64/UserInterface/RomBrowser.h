@@ -85,9 +85,9 @@ public:
     void  RomBrowserToTop(void);
     void  RomBrowserMaximize(bool Mazimize);
     bool  RomBrowserVisible(void);
-    bool  RomListDrawItem(int idCtrl, uint32_t lParam);
+    bool  RomListDrawItem(WPARAM idCtrl, LPARAM lParam);
     bool  RomListNotify(WPARAM wParam, LPARAM lParam);
-    bool  RomBrowserCommand(uint32_t wParam);
+    bool  RomBrowserCommand(WPARAM wParam);
     void  SaveRomListColoumnInfo(void);
     void  SelectRomDir(void);
     void  ShowRomList(void);
@@ -129,10 +129,10 @@ private:
     void  ResizeProfilePresetControl(WORD nWidth, WORD listHeight);
     void  ApplyProfilePresetFromCombo(int selectedIndex);
     void  MenuSetText(HMENU hMenu, int32_t MenuPos, const wchar_t * Title, char * ShortCut);
-    void  RomList_ColoumnSortList(uint32_t pnmh);
-    void  RomList_GetDispInfo(uint32_t pnmh);
-    void  RomList_OpenRom(uint32_t pnmh);
-    void  RomList_PopupMenu(uint32_t pnmh);
+    void  RomList_ColoumnSortList(LPARAM pnmh);
+    void  RomList_GetDispInfo(LPARAM pnmh);
+    void  RomList_OpenRom(LPARAM pnmh);
+    void  RomList_PopupMenu(LPARAM pnmh);
     void  RomList_SortList(void);
 
     bool RomDirNeedsRefresh(void); // Called from watch thread
