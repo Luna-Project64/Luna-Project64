@@ -52,7 +52,7 @@ private:
     void FixSpeedRatio();
     void Anchor(int64_t Now);
     void WaitUntil(int64_t Deadline);
-    bool CountFrame(int64_t Now, uint32_t * const FrameRate, uint32_t * const FrameRateFraction);
+    bool CountFrame(int64_t Time, uint32_t * const FrameRate, uint32_t * const FrameRateFraction);
 
     static int64_t Ticks(void);
 

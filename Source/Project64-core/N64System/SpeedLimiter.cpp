@@ -154,26 +154,26 @@ void CSpeedLimiter::WaitUntil(int64_t Deadline)
 #endif
 }
 
-bool CSpeedLimiter::CountFrame(int64_t Now, uint32_t * const FrameRate, uint32_t * const FrameRateFraction)
+bool CSpeedLimiter::CountFrame(int64_t Time, uint32_t * const FrameRate, uint32_t * const FrameRateFraction)
 {
     if (m_FpsWindowStart == 0)
     {
-        m_FpsWindowStart = Now;
+        m_FpsWindowStart = Time;
         m_FpsFrames = 0;
         return false;
     }
 
     m_FpsFrames += 1;
-    int64_t Elapsed = Now - m_FpsWindowStart;
+    int64_t Elapsed = Time - m_FpsWindowStart;
     if (Elapsed < m_Frequency)
     {
         return false;
     }
 
-    uint64_t CentiFps = (uint64_t)m_FpsFrames * (uint64_t)m_Frequency * 100 / (uint64_t)Elapsed;
+    uint64_t CentiFps = ((uint64_t)m_FpsFrames * (uint64_t)m_Frequency * 100 + (uint64_t)Elapsed / 2) / (uint64_t)Elapsed;
     if (FrameRate != nullptr) { *FrameRate = (uint32_t)(CentiFps / 100); }
     if (FrameRateFraction != nullptr) { *FrameRateFraction = (uint32_t)(CentiFps % 100); }
-    m_FpsWindowStart = Now;
+    m_FpsWindowStart = Time;
     m_FpsFrames = 0;
     return true;
 }
@@ -210,7 +210,6 @@ bool CSpeedLimiter::Timer_Process(uint32_t * FrameRate, uint32_t * FrameRateFrac
     if (Now < Deadline)
     {
         WaitUntil(Deadline);
-        Now = Ticks();
     }
     else
     {
@@ -220,9 +219,10 @@ bool CSpeedLimiter::Timer_Process(uint32_t * FrameRate, uint32_t * FrameRateFrac
         if (Now - Deadline > Period)
         {
             Anchor(Now);
+            return CountFrame(Now, FrameRate, FrameRateFraction);
         }
     }
-    return CountFrame(Now, FrameRate, FrameRateFraction);
+    return CountFrame(Deadline, FrameRate, FrameRateFraction);
 }
 
 void CSpeedLimiter::AlterSpeed(const ESpeedChange SpeedChange)
