@@ -626,6 +626,11 @@ void CMainGui::SetStatusText(int Panel, const wchar_t * Text)
     }
     wchar_t * Msg = Message[Panel];
 
+    if (wcsncmp(Msg, Text, (sizeof(Message[0]) / sizeof(Message[0][0])) - 1) == 0)
+    {
+        return;
+    }
+
     memset(Msg, 0, sizeof(Message[0]));
     _snwprintf(Msg, sizeof(Message[0]) / sizeof(Message[0][0]), L"%s", Text);
     Msg[(sizeof(Message[0]) / sizeof(Message[0][0])) - 1] = 0;
