@@ -36,9 +36,9 @@ add_compile_options(
     -ggdb
     -ivfsoverlay ${CMAKE_SOURCE_DIR}/dows-release/win.yaml
     -I/dows
-    -fsanitize=address
+#    -fsanitize=address
 )
-add_link_options(-fsanitize=address)
+#add_link_options(-fsanitize=address)
 
 include_directories(SYSTEM dows-release/include dows-release/idl dows-release/include/atl ../Source)
 include_directories(../Source/3rdParty/zlib ../Source/3rdParty ../Source/Project64)
@@ -385,13 +385,14 @@ target_link_libraries(Project64 PRIVATE oleaut32)
 target_link_libraries(Project64 PRIVATE combase)
 target_link_libraries(Project64 PRIVATE coml2)
 target_link_libraries(Project64 PRIVATE comctl32)
+target_link_libraries(Project64 PRIVATE SDL3)
 target_link_libraries(luna PRIVATE m)
 target_link_libraries(luna PRIVATE atl)
 target_link_libraries(luna PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 target_link_libraries(luna PRIVATE PkgConfig::DBUS)
 target_link_options(luna PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/luna.sym")
 
-target_link_directories(Project64 PRIVATE ${CMAKE_SOURCE_DIR}/dows-release/lib)
+target_link_directories(Project64 PRIVATE ${CMAKE_SOURCE_DIR}/dows-release/lib ${CMAKE_SOURCE_DIR}/sdl-release)
 target_link_directories(luna PRIVATE ${CMAKE_SOURCE_DIR}/dows-release)
 
 target_include_directories(luna PRIVATE ${CMAKE_SOURCE_DIR}/../Source)

@@ -117,7 +117,7 @@ int32_t CRomBrowser::CalcSortPosition(uint32_t lParam)
                 return End;
             }
 
-            int32_t Result = RomList_CompareItems(lParam, lvItem.lParam, (uint32_t)&SortFieldInfo);
+            int32_t Result = RomList_CompareItems(lParam, lvItem.lParam, reinterpret_cast<LPARAM>(&SortFieldInfo));
             if (Result < 0)
             {
                 if (End == TestPos)
@@ -156,7 +156,7 @@ int32_t CRomBrowser::CalcSortPosition(uint32_t lParam)
                         return End;
                     }
 
-                    Result = RomList_CompareItems(lParam, lvItem.lParam, (uint32_t)&SortFieldInfo);
+                    Result = RomList_CompareItems(lParam, lvItem.lParam, reinterpret_cast<LPARAM>(&SortFieldInfo));
                     if (Result <= 0)
                     {
                         if (Right == NewTestPos)
@@ -189,7 +189,7 @@ int32_t CRomBrowser::CalcSortPosition(uint32_t lParam)
                     lvItem.iItem = NewTestPos;
                     if (!SendMessage(m_hRomList, LVM_GETITEM, 0, (LPARAM)&lvItem)) { return End; }
 
-                    Result = RomList_CompareItems(lParam, lvItem.lParam, (uint32_t)&SortFieldInfo);
+                    Result = RomList_CompareItems(lParam, lvItem.lParam, reinterpret_cast<LPARAM>(&SortFieldInfo));
                     if (Result >= 0)
                     {
                         if (Left == NewTestPos)
@@ -235,7 +235,7 @@ int32_t CRomBrowser::CalcSortPosition(uint32_t lParam)
         lvItem.iItem = End;
         if (!SendMessage(m_hRomList, LVM_GETITEM, 0, (LPARAM)&lvItem)) { return End; }
 
-        int32_t Result = RomList_CompareItems(lParam, lvItem.lParam, (uint32_t)&SortFieldInfo);
+        int32_t Result = RomList_CompareItems(lParam, lvItem.lParam, reinterpret_cast<LPARAM>(&SortFieldInfo));
         if (Result < 0)
         {
             return End;
@@ -734,7 +734,7 @@ void CRomBrowser::RomList_ColoumnSortList(uint32_t pnmh)
     RomList_SortList();
 }
 
-int32_t CALLBACK CRomBrowser::RomList_CompareItems(uint32_t lParam1, uint32_t lParam2, uint32_t lParamSort)
+int32_t CALLBACK CRomBrowser::RomList_CompareItems(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort)
 {
     SORT_FIELD * SortFieldInfo = (SORT_FIELD *)lParamSort;
     CRomBrowser * _this = SortFieldInfo->_this;

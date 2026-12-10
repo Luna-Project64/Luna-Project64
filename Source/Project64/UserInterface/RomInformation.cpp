@@ -63,10 +63,10 @@ void RomInformation::DisplayInformation(HWND hParent) const
 {
     if (m_FileName.length() == 0) { return; }
 
-    DialogBoxParam(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_Rom_Information), hParent, (DLGPROC)RomInfoProc, (DWORD)this);
+    DialogBoxParam(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDD_Rom_Information), hParent, RomInfoProc, (LPARAM)this);
 }
 
-DWORD RomInformation::RomInfoProc(HWND hDlg, DWORD uMsg, DWORD wParam, DWORD lParam)
+INT_PTR CALLBACK RomInformation::RomInfoProc(HWND hDlg, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
     switch (uMsg)
     {
@@ -242,7 +242,7 @@ DWORD RomInformation::RomInfoProc(HWND hDlg, DWORD uMsg, DWORD wParam, DWORD lPa
             break;
         }
     default:
-        return false;
+        return FALSE;
     }
-    return true;
+    return TRUE;
 }

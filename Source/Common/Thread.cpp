@@ -13,7 +13,7 @@ CThread::CThread(CTHREAD_START_ROUTINE lpStartAddress) :
     m_StartAddress(lpStartAddress),
     m_lpThreadParameter(nullptr),
     m_thread(nullptr),
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
     m_running(false),
 #endif
     m_threadID(0)
@@ -33,7 +33,7 @@ CThread::~CThread()
     {
         Terminate();
     }
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     CloseHandle(m_thread);
 #endif
     WriteTrace(TraceThread, TraceDebug, "Done");
@@ -43,7 +43,7 @@ bool CThread::Start(void * lpThreadParameter)
 {
     WriteTrace(TraceThread, TraceDebug, "Start");
     m_lpThreadParameter = lpThreadParameter;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     m_thread = CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)ThreadWrapper, this, 0, (LPDWORD)&m_threadID);
 #else
     pthread_t * thread_id = new pthread_t;
@@ -60,7 +60,7 @@ void * CALLBACK CThread::ThreadWrapper (CThread * _this)
 {
     WriteTrace(TraceThread, TraceDebug, "Start");
     _this->m_threadID = CThread::GetCurrentThreadId();
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
     _this->m_running = true;
     WriteTrace(TraceThread, TraceDebug, "Thread is running");
 #endif
@@ -77,11 +77,11 @@ void * CALLBACK CThread::ThreadWrapper (CThread * _this)
     {
         //WriteTrace(TraceUserInterface, TraceError, "Unhandled Exception ");
     }
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
     _this->m_running = false;
     WriteTrace(TraceThread, TraceDebug, "Thread is finished");
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     CloseHandle(_this->m_thread);
 #else
     pthread_t * thread_id = (pthread_t *)_this->m_thread;
@@ -100,11 +100,11 @@ bool CThread::isRunning(void) const
         WriteTrace(TraceThread, TraceDebug, "Done (res: false), m_thread is null");
         return false;
     }
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
     WriteTrace(TraceThread, TraceDebug, "Done (res: %s)", m_running ? "true" : "false");
     return m_running;
 #endif
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
     DWORD ExitCode;
     if (GetExitCodeThread(m_thread, &ExitCode))
     {
@@ -126,7 +126,7 @@ void CThread::Terminate(void)
     WriteTrace(TraceThread, TraceDebug, "Start");
     if (isRunning())
     {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(DOWS)
         WriteTrace(TraceThread, TraceDebug, "Terminating thread");
         TerminateThread(m_thread, 0);
 #else

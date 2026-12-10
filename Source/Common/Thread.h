@@ -34,7 +34,7 @@ private:
     void * m_lpThreadParameter;
     void * m_thread;
     uint32_t m_threadID;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
     bool m_running;
 #endif
 };
