@@ -109,5 +109,7 @@ int main(int argc, const char* argv[]) {
         return 1;
     }
 
-    return winMain(luna, argc, (char**) argv);
+    winMain(luna, argc, (char**) argv);
+    // There is like no chance to cleanly finish, so just bail out.
+    _Exit(0);
 }

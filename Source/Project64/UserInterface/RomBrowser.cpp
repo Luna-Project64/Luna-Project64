@@ -353,7 +353,9 @@ void CRomBrowser::ResizeProfilePresetControl(WORD nWidth, WORD listHeight)
     const int comboY = (int)listHeight + margin;
     const int comboWidth = std::max(100, (int)nWidth - (margin * 2));
 
-    MoveWindow(m_hProfilePresetCombo, margin, comboY, comboWidth, comboHeight, TRUE);
+    const int dropHeight = (int)(200 * DPIScale());
+    MoveWindow(m_hProfilePresetCombo, margin, comboY, comboWidth, dropHeight, TRUE);
+    SendMessage(m_hProfilePresetCombo, CB_SETITEMHEIGHT, (WPARAM)-1, (LPARAM)(comboHeight - 6));
 }
 
 void CRomBrowser::ApplyProfilePresetFromCombo(int selectedIndex)
