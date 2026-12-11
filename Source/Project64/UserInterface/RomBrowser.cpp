@@ -353,7 +353,9 @@ void CRomBrowser::ResizeProfilePresetControl(WORD nWidth, WORD listHeight)
     const int comboY = (int)listHeight + margin;
     const int comboWidth = std::max(100, (int)nWidth - (margin * 2));
 
-    MoveWindow(m_hProfilePresetCombo, margin, comboY, comboWidth, comboHeight, TRUE);
+    const int dropHeight = (int)(200 * DPIScale());
+    MoveWindow(m_hProfilePresetCombo, margin, comboY, comboWidth, dropHeight, TRUE);
+    SendMessage(m_hProfilePresetCombo, CB_SETITEMHEIGHT, (WPARAM)-1, (LPARAM)(comboHeight - 6));
 }
 
 void CRomBrowser::ApplyProfilePresetFromCombo(int selectedIndex)
@@ -544,7 +546,7 @@ void CRomBrowser::RomBrowserMaximize(bool Mazimize)
     UISettingsSaveBool(RomBrowser_Maximized, Mazimize);
 }
 
-bool CRomBrowser::RomListDrawItem(int32_t idCtrl, uint32_t lParam)
+bool CRomBrowser::RomListDrawItem(WPARAM idCtrl, LPARAM lParam)
 {
     if (idCtrl != IDC_ROMLIST) { return false; }
     LPDRAWITEMSTRUCT ditem = (LPDRAWITEMSTRUCT)lParam;
@@ -705,7 +707,7 @@ bool CRomBrowser::RomListNotify(WPARAM idCtrl, LPARAM pnmh)
     return true;
 }
 
-void CRomBrowser::RomList_ColoumnSortList(uint32_t pnmh)
+void CRomBrowser::RomList_ColoumnSortList(LPARAM pnmh)
 {
     LPNMLISTVIEW pnmv = (LPNMLISTVIEW)pnmh;
     size_t index;
@@ -792,7 +794,7 @@ int32_t CALLBACK CRomBrowser::RomList_CompareItems(LPARAM lParam1, LPARAM lParam
     return result;
 }
 
-void CRomBrowser::RomList_GetDispInfo(uint32_t pnmh)
+void CRomBrowser::RomList_GetDispInfo(LPARAM pnmh)
 {
     LV_DISPINFO * lpdi = (LV_DISPINFO *)pnmh;
     if (lpdi->item.lParam < 0 || lpdi->item.lParam >= (LPARAM)m_RomInfo.size())
@@ -892,7 +894,7 @@ void CRomBrowser::RomList_GetDispInfo(uint32_t pnmh)
     if (lpdi->item.pszText == nullptr || wcslen(lpdi->item.pszText) == 0) { lpdi->item.pszText = L" "; }
 }
 
-void CRomBrowser::RomList_OpenRom(uint32_t /*pnmh*/)
+void CRomBrowser::RomList_OpenRom(LPARAM /*pnmh*/)
 {
     ROM_INFO * pRomInfo;
     LV_ITEM lvItem;
@@ -928,7 +930,7 @@ void CRomBrowser::RomList_OpenRom(uint32_t /*pnmh*/)
         CN64System::RunDiskImage(pRomInfo->szFullFileName);
 }
 
-void CRomBrowser::RomList_PopupMenu(uint32_t /*pnmh*/)
+void CRomBrowser::RomList_PopupMenu(LPARAM /*pnmh*/)
 {
     LONG iItem = ListView_GetNextItem(m_hRomList, -1, LVNI_SELECTED);
     m_SelectedRom = "";
@@ -1206,7 +1208,7 @@ void CRomBrowser::HideRomList(void)
     PostMessage(m_MainWindow, WM_MAKE_FOCUS, 0, 0);
 }
 
-bool CRomBrowser::RomBrowserCommand(uint32_t wParam)
+bool CRomBrowser::RomBrowserCommand(WPARAM wParam)
 {
     if (LOWORD(wParam) != IDC_ROMBROWSER_PROFILE_PRESET_COMBO || HIWORD(wParam) != CBN_SELCHANGE)
     {
