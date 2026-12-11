@@ -4293,6 +4293,19 @@ void CX86Ops::SetJump8(uint8_t * Loc, uint8_t * JumpLoc)
     *Loc = (uint8_t)diffrence;
 }
 
+#ifdef defined(__i386__) || defined(_M_IX86)
+void * CX86Ops::GetAddressOf(int value, ...)
+{
+    void * Address;
+
+    va_list ap;
+    va_start(ap, value);
+    Address = va_arg(ap, void *);
+    va_end(ap);
+
+    return Address;
+}
+#else
 void * CX86Ops::MemberAddressOf(const void * Function, size_t Size, uint32_t ObjectArguments)
 {
     void * Address = nullptr;
@@ -4311,6 +4324,7 @@ void * CX86Ops::MemberAddressOf(const void * Function, size_t Size, uint32_t Obj
     }
     return HeavensGate::HostThunk(Address, ObjectArguments);
 }
+#endif
 
 void CX86Ops::AddCode8(uint8_t value)
 {
