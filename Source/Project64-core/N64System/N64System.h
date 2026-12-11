@@ -5,6 +5,7 @@
 #include <Common/Thread.h>
 #include <Project64-core/Settings/N64SystemSettings.h>
 #include <Project64-core/N64System/Profiling.h>
+#include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Project64-core/N64System/Mips/Audio.h>
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
@@ -150,7 +151,8 @@ private:
     CN64System    * m_SyncCPU;
     CMipsMemoryVM   m_MMU_VM;   // Memory of the N64
     CTLB            m_TLB;
-    CRegisters      m_Reg;
+    CLowObject<CRegisters, LowTag::Registers> m_RegStorage;
+    CRegisters    & m_Reg;
     CMempak         m_Mempak;
     CFramePerSecond m_FPS;
     CProfiling      m_CPU_Usage; // Used to track the CPU usage
@@ -158,7 +160,8 @@ private:
     CAudio          m_Audio;
     CSpeedLimiter   m_Limiter;
     bool            m_InReset;
-    int32_t         m_NextTimer;
+    CLowObject<int32_t, LowTag::NextTimer> m_NextTimerStorage;
+    int32_t       & m_NextTimer;
     CSystemTimer    m_SystemTimer;
     bool            m_bCleanFrameBox;
     bool            m_RspBroke;
@@ -166,8 +169,10 @@ private:
     bool            m_TestTimer;
     uint32_t        m_NextInstruction;
     uint32_t        m_JumpToLocation;
-    uint32_t        m_TLBLoadAddress;
-    uint32_t        m_TLBStoreAddress;
+    CLowObject<uint32_t, LowTag::TLBLoadAddress> m_TLBLoadAddressStorage;
+    uint32_t      & m_TLBLoadAddress;
+    CLowObject<uint32_t, LowTag::TLBStoreAddress> m_TLBStoreAddressStorage;
+    uint32_t      & m_TLBStoreAddress;
     uint32_t        m_SyncCount;
     bool            m_SyncSystem;
     CRandom         m_Random;

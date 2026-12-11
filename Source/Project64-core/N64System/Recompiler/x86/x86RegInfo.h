@@ -107,6 +107,6 @@ private:
     bool        m_x86fpu_StateChanged[8];
     FPU_ROUND   m_x86fpu_RoundingModel[8];
 
-    static uint32_t m_fpuControl;
+    static uint32_t & m_fpuControl;
 };
 #endif

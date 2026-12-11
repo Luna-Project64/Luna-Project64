@@ -11,7 +11,7 @@
 #include <Project64-core/N64System/Recompiler/Arm/ArmOpCode.h>
 #endif
 
-#if defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
 
 static bool handleSSE(uint32_t memAddress, const uint8_t* typePos)
 {
@@ -988,6 +988,8 @@ bool CMipsMemoryVM::FilterArmException(uint32_t MemAddress, mcontext_t & context
 bool CMipsMemoryVM::SetupSegvHandler(void)
 {
     struct sigaction sig_act;
+    memset(&sig_act, 0, sizeof(sig_act));
+    sigemptyset(&sig_act.sa_mask);
     sig_act.sa_flags = SA_SIGINFO | SA_RESTART;
     sig_act.sa_sigaction = segv_handler;
     return sigaction(SIGSEGV, &sig_act, nullptr) == 0;
@@ -1036,6 +1038,26 @@ void CMipsMemoryVM::segv_handler(int signal, siginfo_t *siginfo, void *sigcontex
         WriteTrace(TraceExceptionHandler, TraceNotice, "Success!");
         WriteTrace(TraceExceptionHandler, TraceNotice, "REG_EIP  = %X", ucontext->uc_mcontext.gregs[REG_EIP]);
         return;
+    }
+#elif defined(DOWS) && defined(__x86_64__)
+    if ((ucontext->uc_mcontext.gregs[REG_CSGSFS] & 0xFFFF) == 0x23)
+    {
+        X86_CONTEXT context;
+        context.Edi = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RDI];
+        context.Esi = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RSI];
+        context.Ebx = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RBX];
+        context.Edx = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RDX];
+        context.Ecx = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RCX];
+        context.Eax = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RAX];
+        context.Eip = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RIP];
+        context.Esp = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RSP];
+        context.Ebp = (uint32_t*)&ucontext->uc_mcontext.gregs[REG_RBP];
+
+        if (FilterX86Exception(MemAddress, context))
+        {
+            WriteTrace(TraceExceptionHandler, TraceNotice, "Success!");
+            return;
+        }
     }
 #elif defined(__arm__)
     if (FilterArmException(MemAddress, ucontext->uc_mcontext))

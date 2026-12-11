@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Project64-core/Settings/DebugSettings.h>
+#include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Mips/Register.h>
 #include <Project64-core/N64System/Mips/OpCode.h>
 
@@ -211,10 +212,10 @@ public:
 
     static Func* BuildInterpreter();
 
-    static bool        m_TestTimer;
-    static uint32_t    m_NextInstruction;
-    static OPCODE      m_Opcode;
-    static uint32_t    m_JumpToLocation;
+    static bool      & m_TestTimer;
+    static uint32_t  & m_NextInstruction;
+    static OPCODE    & m_Opcode;
+    static uint32_t  & m_JumpToLocation;
 
     static bool  MemoryBreakpoint();
 
@@ -242,6 +243,6 @@ protected:
     static Func Jump_CoP1_W[64];
     static Func Jump_CoP1_L[64];
 
-    static const uint32_t SWL_MASK[4], SWR_MASK[4], LWL_MASK[4], LWR_MASK[4];
-    static const int32_t   SWL_SHIFT[4], SWR_SHIFT[4], LWL_SHIFT[4], LWR_SHIFT[4];
+    static const uint32_t * const SWL_MASK, * const SWR_MASK, * const LWL_MASK, * const LWR_MASK;
+    static const int32_t  * const SWL_SHIFT, * const SWR_SHIFT, * const LWL_SHIFT, * const LWR_SHIFT;
 };

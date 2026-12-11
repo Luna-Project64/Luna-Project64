@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Common/CriticalSection.h>
+#include <Project64-core/N64System/LowMemory.h>
 
 enum SystemEvent
 {
@@ -80,6 +81,7 @@ private:
     CN64System    * m_System;
     CPlugins      * m_Plugins;
     EventList       m_Events;
-    int32_t         m_bDoSomething;
+    CLowObject<int32_t, LowTag::DoSomething> m_bDoSomethingStorage;
+    int32_t       & m_bDoSomething;
     CriticalSection m_CS;
 };

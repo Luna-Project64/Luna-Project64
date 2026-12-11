@@ -5,6 +5,7 @@
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
 #include <Project64-core/N64System/Recompiler/x86/x86ops.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
+#include <Common/MemoryManagement.h>
 
 char CX86Ops::m_fpupop[2][2] =
 {
@@ -40,14 +41,14 @@ void CX86Ops::AdcX86regToVariable(x86Reg reg, void * Variable, const char * Vari
 {
     CPU_Message("      adc dword ptr [%s], %s", VariableName, x86_Name(reg));
     AddCode16((uint16_t)(0x0511 + (reg * 0x100)));
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::AdcConstToVariable(void *Variable, const char * VariableName, uint8_t Constant)
 {
     CPU_Message("      adc dword ptr [%s], %Xh", VariableName, Constant);
     AddCode16(0x1583);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode8(Constant);
 }
 
@@ -70,7 +71,7 @@ void CX86Ops::AdcVariableToX86reg(x86Reg reg, void * Variable, const char * Vari
 {
     CPU_Message("      adc %s, dword ptr [%s]", x86_Name(reg), VariableName);
     AddCode16((uint16_t)(0x0513 + (reg * 0x800)));
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::AdcX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -83,7 +84,7 @@ void CX86Ops::AddConstToVariable(uint32_t Const, void *Variable, const char * Va
 {
     CPU_Message("      add dword ptr [%s], 0x%X", VariableName, Const);
     AddCode16(0x0581);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -118,14 +119,14 @@ void CX86Ops::AddVariableToX86reg(x86Reg reg, void * Variable, const char * Vari
 {
     CPU_Message("      add %s, dword ptr [%s]", x86_Name(reg), VariableName);
     AddCode16((uint16_t)(0x0503 + (reg * 0x800)));
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::AddX86regToVariable(x86Reg reg, void * Variable, const char * VariableName)
 {
     CPU_Message("      add dword ptr [%s], %s", VariableName, x86_Name(reg));
     AddCode16((uint16_t)(0x0501 + (reg * 0x800)));
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::AddX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -138,7 +139,7 @@ void CX86Ops::AndConstToVariable(uint32_t Const, void *Variable, const char * Va
 {
     CPU_Message("      and dword ptr [%s], 0x%X", VariableName, Const);
     AddCode16(0x2581);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -163,14 +164,14 @@ void CX86Ops::AndVariableDispToX86Reg(void *Variable, const char * VariableName,
 
     AddCode16((uint16_t)(0x0423 + (reg * 0x800)));
     AddCode8((uint8_t)(0x05 + CalcMultiplyCode(Multiply) + (AddrReg * 0x8)));
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::AndVariableToX86Reg(void * Variable, const char * VariableName, x86Reg reg)
 {
     CPU_Message("      and %s, dword ptr [%s]", x86_Name(reg), VariableName);
     AddCode16((uint16_t)(0x0523 + (reg * 0x800)));
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::AndX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -192,6 +193,18 @@ void CX86Ops::X86HardBreakPoint()
 
 void CX86Ops::X86BreakPoint(const char * FileName, int LineNumber)
 {
+    if ((uintptr_t)FileName > 0xFFFFFFFFull)
+    {
+#if 0
+        size_t Length = strlen(FileName) + 1;
+        char * LowFileName = (char *)AllocateLowPermanent(Length, 1);
+        if (LowFileName != nullptr)
+        {
+            memcpy(LowFileName, FileName, Length);
+            FileName = LowFileName;
+        }
+#endif
+    }
     Pushad();
 #ifdef USE_FASTCALL
     MoveConstToX86reg((uint32_t)FileName, kFastCallArg0);
@@ -210,22 +223,23 @@ void CX86Ops::X86BreakPoint(const char * FileName, int LineNumber)
 void CX86Ops::Call_Direct(void * FunctAddress, const char * FunctName)
 {
     CPU_Message("      call offset %s", FunctName);
+    FunctAddress = HeavensGate::HostThunk(FunctAddress, false);
     AddCode8(0xE8);
-    AddCode32((uint32_t)FunctAddress - (uint32_t)*g_RecompPos - 4);
+    AddCode32((uint32_t)((uintptr_t)FunctAddress - (uintptr_t)*g_RecompPos - 4));
 }
 
 void CX86Ops::Call_Indirect(void * FunctAddress, const char * FunctName)
 {
     CPU_Message("      call [%s]", FunctName);
     AddCode16(0x15FF);
-    AddCode32((uint32_t)FunctAddress);
+    AddCodeAddress(FunctAddress);
 }
 
 void CX86Ops::CompConstToVariable(uint32_t Const, void * Variable, const char * VariableName)
 {
     CPU_Message("      cmp dword ptr [%s], 0x%X", VariableName, Const);
     AddCode16(0x3D81);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -271,14 +285,14 @@ void CX86Ops::CompX86regToVariable(x86Reg reg, void * Variable, const char * Var
 {
     CPU_Message("      cmp %s, dword ptr [%s]", x86_Name(reg), VariableName);
     AddCode16((uint16_t)(0x053B + (reg * 0x800)));
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::CompVariableToX86reg(x86Reg reg, void * Variable, const char * VariableName)
 {
     CPU_Message("      cmp dword ptr [%s], %s", VariableName, x86_Name(reg));
     AddCode16((uint16_t)(0x0539 + (reg * 0x800)));
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::CompX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -760,7 +774,7 @@ void CX86Ops::MoveConstByteToN64Mem(uint8_t Const, x86Reg AddrReg)
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
     AddCode8(Const);
 }
 
@@ -768,7 +782,7 @@ void CX86Ops::MoveConstByteToVariable(uint8_t Const, void *Variable, const char 
 {
     CPU_Message("      mov byte ptr [%s], %Xh", VariableName, Const);
     AddCode16(0x05C6);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode8(Const);
 }
 
@@ -789,7 +803,7 @@ void CX86Ops::MoveConstHalfToN64Mem(uint16_t Const, x86Reg AddrReg)
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
     AddCode16(Const);
 }
 
@@ -798,7 +812,7 @@ void CX86Ops::MoveConstHalfToVariable(uint16_t Const, void *Variable, const char
     CPU_Message("      mov word ptr [%s], %Xh", VariableName, Const);
     AddCode8(0x66);
     AddCode16(0x05C7);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode16(Const);
 }
 
@@ -876,7 +890,7 @@ void CX86Ops::MoveConstToN64Mem(uint32_t Const, x86Reg AddrReg)
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
     AddCode32(Const);
 }
 
@@ -896,7 +910,7 @@ void CX86Ops::MoveConstToN64MemDisp(uint32_t Const, x86Reg AddrReg, uint8_t Disp
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram() + Disp);
+    AddCodeAddress(g_MMU->Rdram() + Disp);
     AddCode32(Const);
 }
 
@@ -904,7 +918,7 @@ void CX86Ops::MoveConstToVariable(uint32_t Const, void *Variable, const char * V
 {
     CPU_Message("      mov dword ptr [%s], %Xh", VariableName, Const);
     AddCode16(0x05C7);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -1031,7 +1045,7 @@ void CX86Ops::MoveN64MemDispToX86reg(x86Reg reg, x86Reg AddrReg, uint8_t Disp)
     case x86_EBP: x86Command += 0xA800; break;
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)(g_MMU->Rdram() + Disp));
+    AddCodeAddress(g_MMU->Rdram() + Disp);
 }
 
 void CX86Ops::MoveN64MemToX86reg(x86Reg reg, x86Reg AddrReg)
@@ -1065,7 +1079,7 @@ void CX86Ops::MoveN64MemToX86reg(x86Reg reg, x86Reg AddrReg)
     case x86_EBP: x86Command += 0xA800; break;
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveN64MemToX86regByte(x86Reg reg, x86Reg AddrReg)
@@ -1100,7 +1114,7 @@ void CX86Ops::MoveN64MemToX86regByte(x86Reg reg, x86Reg AddrReg)
         break;
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveN64MemToX86regHalf(x86Reg reg, x86Reg AddrReg)
@@ -1135,7 +1149,7 @@ void CX86Ops::MoveN64MemToX86regHalf(x86Reg reg, x86Reg AddrReg)
     case x86_EBP: x86Command += 0xA800; break;
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveSxByteX86regPointerToX86reg(x86Reg AddrReg1, x86Reg AddrReg2, x86Reg reg)
@@ -1270,7 +1284,7 @@ void CX86Ops::MoveSxN64MemToX86regByte(x86Reg reg, x86Reg AddrReg)
     }
     AddCode8(0x0f);
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveSxN64MemToX86regHalf(x86Reg reg, x86Reg AddrReg)
@@ -1306,7 +1320,7 @@ void CX86Ops::MoveSxN64MemToX86regHalf(x86Reg reg, x86Reg AddrReg)
 
     AddCode8(0x0f);
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveSxVariableToX86regByte(void *Variable, const char * VariableName, x86Reg reg)
@@ -1328,7 +1342,7 @@ void CX86Ops::MoveSxVariableToX86regByte(void *Variable, const char * VariableNa
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveSxVariableToX86regHalf(void *Variable, const char * VariableName, x86Reg reg)
@@ -1350,7 +1364,7 @@ void CX86Ops::MoveSxVariableToX86regHalf(void *Variable, const char * VariableNa
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveVariableToX86reg(void *Variable, const char * VariableName, x86Reg reg)
@@ -1369,7 +1383,7 @@ void CX86Ops::MoveVariableToX86reg(void *Variable, const char * VariableName, x8
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveVariableDispToX86Reg(void *Variable, const char * VariableName, x86Reg reg, x86Reg AddrReg, int Multiplier)
@@ -1419,7 +1433,7 @@ void CX86Ops::MoveVariableDispToX86Reg(void *Variable, const char * VariableName
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
 
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveVariableToX86regByte(void *Variable, const char * VariableName, x86Reg reg)
@@ -1435,7 +1449,7 @@ void CX86Ops::MoveVariableToX86regByte(void *Variable, const char * VariableName
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveVariableToX86regHalf(void *Variable, const char * VariableName, x86Reg reg)
@@ -1456,7 +1470,7 @@ void CX86Ops::MoveVariableToX86regHalf(void *Variable, const char * VariableName
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveX86regByteToN64Mem(x86Reg reg, x86Reg AddrReg)
@@ -1487,7 +1501,7 @@ void CX86Ops::MoveX86regByteToN64Mem(x86Reg reg, x86Reg AddrReg)
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveX86regByteToVariable(x86Reg reg, void * Variable, const char * VariableName)
@@ -1503,7 +1517,7 @@ void CX86Ops::MoveX86regByteToVariable(x86Reg reg, void * Variable, const char *
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveX86regByteToX86regPointer(x86Reg reg, x86Reg AddrReg1, x86Reg AddrReg2)
@@ -1588,7 +1602,7 @@ void CX86Ops::MoveX86regHalfToN64Mem(x86Reg reg, x86Reg AddrReg)
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveX86regHalfToVariable(x86Reg reg, void * Variable, const char * VariableName)
@@ -1608,7 +1622,7 @@ void CX86Ops::MoveX86regHalfToVariable(x86Reg reg, void * Variable, const char *
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveX86regHalfToX86regPointer(x86Reg reg, x86Reg AddrReg1, x86Reg AddrReg2)
@@ -1893,7 +1907,7 @@ void CX86Ops::MoveX86regToN64Mem(x86Reg reg, x86Reg AddrReg)
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveX86regToN64MemDisp(x86Reg reg, x86Reg AddrReg, uint8_t Disp)
@@ -1928,7 +1942,7 @@ void CX86Ops::MoveX86regToN64MemDisp(x86Reg reg, x86Reg AddrReg, uint8_t Disp)
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
     AddCode16(x86Command);
-    AddCode32((uint32_t)(g_MMU->Rdram() + Disp));
+    AddCodeAddress(g_MMU->Rdram() + Disp);
 }
 
 void CX86Ops::MoveX86regToVariable(x86Reg reg, void * Variable, const char * VariableName)
@@ -1947,7 +1961,7 @@ void CX86Ops::MoveX86regToVariable(x86Reg reg, void * Variable, const char * Var
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveX86RegToX86Reg(x86Reg Source, x86Reg Destination)
@@ -2204,7 +2218,7 @@ void CX86Ops::MoveZxN64MemToX86regByte(x86Reg reg, x86Reg AddrReg)
     }
     AddCode8(0x0f);
     AddCode16(x86Command);
-    AddCode32((uint32_t)(g_MMU->Rdram()));
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveZxN64MemToX86regHalf(x86Reg reg, x86Reg AddrReg)
@@ -2242,7 +2256,7 @@ void CX86Ops::MoveZxN64MemToX86regHalf(x86Reg reg, x86Reg AddrReg)
 
     AddCode8(0x0f);
     AddCode16(x86Command);
-    AddCode32((uint32_t)(g_MMU->Rdram()));
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::MoveZxVariableToX86regByte(void *Variable, const char * VariableName, x86Reg reg)
@@ -2264,7 +2278,7 @@ void CX86Ops::MoveZxVariableToX86regByte(void *Variable, const char * VariableNa
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MoveZxVariableToX86regHalf(void *Variable, const char * VariableName, x86Reg reg)
@@ -2286,7 +2300,7 @@ void CX86Ops::MoveZxVariableToX86regHalf(void *Variable, const char * VariableNa
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::MulX86reg(x86Reg reg)
@@ -2329,7 +2343,7 @@ void CX86Ops::OrConstToVariable(uint32_t Const, void * Variable, const char * Va
 {
     CPU_Message("      or dword ptr [%s], 0x%X", VariableName, Const);
     AddCode16(0x0D81);
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -2391,7 +2405,7 @@ void CX86Ops::OrVariableToX86Reg(void * Variable, const char * VariableName, x86
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::OrX86RegToVariable(void * Variable, const char * VariableName, x86Reg reg)
@@ -2410,7 +2424,7 @@ void CX86Ops::OrX86RegToVariable(void * Variable, const char * VariableName, x86
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::OrX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -2541,7 +2555,7 @@ void CX86Ops::SetaVariable(void * Variable, const char * VariableName)
     CPU_Message("      seta byte ptr [%s]", VariableName);
     AddCode16(0x970F);
     AddCode8(0x05);
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::Setae(x86Reg reg)
@@ -2579,7 +2593,7 @@ void CX86Ops::SetbVariable(void * Variable, const char * VariableName)
     CPU_Message("      setb byte ptr [%s]", VariableName);
     AddCode16(0x920F);
     AddCode8(0x05);
-    AddCode32((uint32_t)(Variable));
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::Setg(x86Reg reg)
@@ -2602,7 +2616,7 @@ void CX86Ops::SetgVariable(void * Variable, const char * VariableName)
     CPU_Message("      setg byte ptr [%s]", VariableName);
     AddCode16(0x9F0F);
     AddCode8(0x05);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::Setl(x86Reg reg)
@@ -2625,7 +2639,7 @@ void CX86Ops::SetlVariable(void * Variable, const char * VariableName)
     CPU_Message("      setl byte ptr [%s]", VariableName);
     AddCode16(0x9C0F);
     AddCode8(0x05);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::Setz(x86Reg reg)
@@ -2978,7 +2992,7 @@ void CX86Ops::SbbVariableFromX86reg(x86Reg reg, void * Variable, const char * Va
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::SbbX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -3019,7 +3033,7 @@ void CX86Ops::SubConstFromVariable(uint32_t Const, void *Variable, const char * 
     CPU_Message("      sub dword ptr [%s], 0x%X", VariableName, Const);
 
     AddCode16(0x2D81);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -3079,7 +3093,7 @@ void CX86Ops::SubVariableFromX86reg(x86Reg reg, void * Variable, const char * Va
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::SubX86RegToX86Reg(x86Reg Destination, x86Reg Source)
@@ -3141,7 +3155,7 @@ void CX86Ops::TestVariable(uint32_t Const, void * Variable, const char * Variabl
 {
     CPU_Message("      test dword ptr ds:[%s], 0x%X", VariableName, Const);
     AddCode16(0x05F7);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
     AddCode32(Const);
 }
 
@@ -3269,7 +3283,7 @@ void CX86Ops::XorVariableToX86reg(void *Variable, const char * VariableName, x86
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuAbs(void)
@@ -3282,7 +3296,7 @@ void CX86Ops::fpuAddDword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fadd ST(0), dword ptr [%s]", VariableName);
     AddCode16(0x05D8);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuAddDwordRegPointer(x86Reg x86Pointer)
@@ -3306,7 +3320,7 @@ void CX86Ops::fpuAddQword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fadd ST(0), qword ptr [%s]", VariableName);
     AddCode16(0x05DC);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuAddQwordRegPointer(x86Reg x86Pointer)
@@ -3368,7 +3382,7 @@ void CX86Ops::fpuComDword(void *Variable, const char * VariableName, bool Pop)
 {
     CPU_Message("      fcom%s ST(0), dword ptr [%s]", m_fpupop[Pop], VariableName);
     AddCode16(Pop ? 0x1DD8 : 0x15D8);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuComDwordRegPointer(x86Reg x86Pointer, bool Pop)
@@ -3400,7 +3414,7 @@ void CX86Ops::fpuComQword(void *Variable, const char * VariableName, bool Pop)
 {
     CPU_Message("      fcom%s ST(0), qword ptr [%s]", m_fpupop[Pop], VariableName);
     AddCode16(Pop ? 0x1DDC : 0x15DC);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuComQwordRegPointer(x86Reg x86Pointer, bool Pop)
@@ -3453,7 +3467,7 @@ void CX86Ops::fpuDivDword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fdiv ST(0), dword ptr [%s]", VariableName);
     AddCode16(0x35D8);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuDivDwordRegPointer(x86Reg x86Pointer)
@@ -3477,7 +3491,7 @@ void CX86Ops::fpuDivQword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fdiv ST(0), qword ptr [%s]", VariableName);
     AddCode16(0x35DC);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuDivQwordRegPointer(x86Reg x86Pointer)
@@ -3591,7 +3605,7 @@ void CX86Ops::fpuLoadControl(void *Variable, const char * VariableName)
 {
     CPU_Message("      fldcw [%s]", VariableName);
     AddCode16(0x2DD9);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuLoadDword(int * StackPos, void *Variable, const char * VariableName)
@@ -3599,7 +3613,7 @@ void CX86Ops::fpuLoadDword(int * StackPos, void *Variable, const char * Variable
     CPU_Message("      fld dword ptr [%s]", VariableName);
     *StackPos = (*StackPos - 1) & 7;
     AddCode16(0x05D9);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuLoadDwordFromX86Reg(int * StackPos, x86Reg x86reg)
@@ -3636,7 +3650,7 @@ void CX86Ops::fpuLoadDwordFromN64Mem(int * StackPos, x86Reg x86reg)
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::fpuLoadInt32bFromN64Mem(int * StackPos, x86Reg x86reg)
@@ -3655,7 +3669,7 @@ void CX86Ops::fpuLoadInt32bFromN64Mem(int * StackPos, x86Reg x86reg)
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::fpuLoadIntegerDword(int * StackPos, void *Variable, const char * VariableName)
@@ -3663,7 +3677,7 @@ void CX86Ops::fpuLoadIntegerDword(int * StackPos, void *Variable, const char * V
     CPU_Message("      fild dword ptr [%s]", VariableName);
     *StackPos = (*StackPos - 1) & 7;
     AddCode16(0x05DB);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuLoadIntegerDwordFromX86Reg(int * StackPos, x86Reg x86reg)
@@ -3689,7 +3703,7 @@ void CX86Ops::fpuLoadIntegerQword(int * StackPos, void *Variable, const char * V
     CPU_Message("      fild qword ptr [%s]", VariableName);
     *StackPos = (*StackPos - 1) & 7;
     AddCode16(0x2DDF);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuLoadIntegerQwordFromX86Reg(int * StackPos, x86Reg x86reg)
@@ -3715,7 +3729,7 @@ void CX86Ops::fpuLoadQword(int * StackPos, void *Variable, const char * Variable
     CPU_Message("      fld qword ptr [%s]", VariableName);
     *StackPos = (*StackPos - 1) & 7;
     AddCode16(0x05DD);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuLoadQwordFromX86Reg(int * StackPos, x86Reg x86reg)
@@ -3752,7 +3766,7 @@ void CX86Ops::fpuLoadQwordFromN64Mem(int * StackPos, x86Reg x86reg)
     default:
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::fpuLoadReg(int * StackPos, x86FpuValues Reg)
@@ -3779,7 +3793,7 @@ void CX86Ops::fpuMulDword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fmul ST(0), dword ptr [%s]", VariableName);
     AddCode16(0x0DD8);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuMulDwordRegPointer(x86Reg x86Pointer)
@@ -3803,7 +3817,7 @@ void CX86Ops::fpuMulQword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fmul ST(0), qword ptr [%s]", VariableName);
     AddCode16(0x0DDC);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuMulQwordRegPointer(x86Reg x86Pointer)
@@ -3883,7 +3897,7 @@ void CX86Ops::fpuStoreControl(void *Variable, const char * VariableName)
 {
     CPU_Message("      fnstcw [%s]", VariableName);
     AddCode16(0x3DD9);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuStoreDword(int * StackPos, void *Variable, const char * VariableName, bool pop)
@@ -3896,7 +3910,7 @@ void CX86Ops::fpuStoreDword(int * StackPos, void *Variable, const char * Variabl
     }
 
     AddCode16(pop ? 0x1DD9 : 0x15D9);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuStoreDwordFromX86Reg(int * StackPos, x86Reg x86reg, bool pop)
@@ -3951,7 +3965,7 @@ void CX86Ops::fpuStoreDwordToN64Mem(int * StackPos, x86Reg x86reg, bool Pop)
         g_Notify->BreakPoint(__FILE__, __LINE__);
     }
 
-    AddCode32((uint32_t)g_MMU->Rdram());
+    AddCodeAddress(g_MMU->Rdram());
 }
 
 void CX86Ops::fpuStoreIntegerDword(int * StackPos, void *Variable, const char * VariableName, bool pop)
@@ -3963,7 +3977,7 @@ void CX86Ops::fpuStoreIntegerDword(int * StackPos, void *Variable, const char * 
         *StackPos = (*StackPos + 1) & 7;
     }
     AddCode16(pop ? 0x1DDB : 0x15DB);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuStoreIntegerDwordFromX86Reg(int * StackPos, x86Reg x86reg, bool pop)
@@ -4004,7 +4018,7 @@ void CX86Ops::fpuStoreIntegerQword(int * StackPos, void *Variable, const char * 
     }
 
     AddCode16(pop ? 0x3DDF : 0x35DF);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 
     if (!pop)
     {
@@ -4077,7 +4091,7 @@ void CX86Ops::fpuSubDword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fsub ST(0), dword ptr [%s]", VariableName);
     AddCode16(0x25D8);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuSubDwordRegPointer(x86Reg x86Pointer)
@@ -4101,14 +4115,14 @@ void CX86Ops::fpuSubDwordReverse(void *Variable, const char * VariableName)
 {
     CPU_Message("      fsubr ST(0), dword ptr [%s]", VariableName);
     AddCode16(0x2DD8);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuSubQword(void *Variable, const char * VariableName)
 {
     CPU_Message("      fsub ST(0), qword ptr [%s]", VariableName);
     AddCode16(0x25DC);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuSubQwordRegPointer(x86Reg x86Pointer)
@@ -4131,7 +4145,7 @@ void CX86Ops::fpuSubQwordReverse(void *Variable, const char * VariableName)
 {
     CPU_Message("      fsubr ST(0), qword ptr [%s]", VariableName);
     AddCode16(0x2DDC);
-    AddCode32((uint32_t)Variable);
+    AddCodeAddress(Variable);
 }
 
 void CX86Ops::fpuSubReg(x86FpuValues x86reg)
@@ -4279,16 +4293,23 @@ void CX86Ops::SetJump8(uint8_t * Loc, uint8_t * JumpLoc)
     *Loc = (uint8_t)diffrence;
 }
 
-void * CX86Ops::GetAddressOf(int value, ...)
+void * CX86Ops::MemberAddressOf(const void * Function, size_t Size, uint32_t ObjectArguments)
 {
-    void * Address;
-
-    va_list ap;
-    va_start(ap, value);
-    Address = va_arg(ap, void *);
-    va_end(ap);
-
-    return Address;
+    void * Address = nullptr;
+    uintptr_t Adjustment = 0;
+    if (Size != 2 * sizeof(void *))
+    {
+        g_Notify->BreakPoint(__FILE__, __LINE__);
+        return nullptr;
+    }
+    memcpy(&Address, Function, sizeof(Address));
+    memcpy(&Adjustment, (const uint8_t *)Function + sizeof(Address), sizeof(Adjustment));
+    if (((uintptr_t)Address & 1) != 0 || Adjustment != 0)
+    {
+        g_Notify->BreakPoint(__FILE__, __LINE__);
+        return nullptr;
+    }
+    return HeavensGate::HostThunk(Address, ObjectArguments);
 }
 
 void CX86Ops::AddCode8(uint8_t value)
@@ -4313,6 +4334,15 @@ void CX86Ops::AddCode16(uint16_t value)
 #endif
     (*((uint16_t *)(*g_RecompPos))=(uint16_t)(value));
     *g_RecompPos += 2;
+}
+
+void CX86Ops::AddCodeAddress(const void * Address)
+{
+    if ((uintptr_t)Address > 0xFFFFFFFFull)
+    {
+        g_Notify->BreakPoint(__FILE__, __LINE__);
+    }
+    AddCode32((uint32_t)(uintptr_t)Address);
 }
 
 void CX86Ops::AddCode32(uint32_t value)

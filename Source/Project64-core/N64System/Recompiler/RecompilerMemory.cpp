@@ -3,6 +3,7 @@
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Common/MemoryManagement.h>
+#include <Project64-core/N64System/Recompiler/x86/HeavensGate.h>
 
 CRecompMemory::CRecompMemory() :
 m_RecompCode(nullptr),
@@ -24,6 +25,7 @@ CRecompMemory::~CRecompMemory()
 bool CRecompMemory::AllocateMemory()
 {
     WriteTrace(TraceRecompiler, TraceDebug, "Start");
+    HeavensGate::Initialize();
     uint8_t * RecompCodeBase = (uint8_t *)AllocateAddressSpace(MaxCompileBufferSize + 4);
     WriteTrace(TraceRecompiler, TraceDebug, "RecompCodeBase = %X", RecompCodeBase);
     if (RecompCodeBase == nullptr)

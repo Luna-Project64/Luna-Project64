@@ -27,10 +27,26 @@ float truncf(float num)
 void InPermLoop();
 void TestInterpreterJump(uint32_t PC, uint32_t TargetPC, int32_t Reg1, int32_t Reg2);
 
-bool        R4300iOp::m_TestTimer = false;
-uint32_t    R4300iOp::m_NextInstruction;
-OPCODE      R4300iOp::m_Opcode;
-uint32_t    R4300iOp::m_JumpToLocation;
+template <class T>
+static const T * LowTable(std::initializer_list<T> Values)
+{
+    T * Table = (T *)AllocateLowPermanent(Values.size() * sizeof(T), alignof(T));
+    if (Table == nullptr)
+    {
+        abort();
+    }
+    size_t Index = 0;
+    for (const T & Value : Values)
+    {
+        Table[Index++] = Value;
+    }
+    return Table;
+}
+
+bool      & R4300iOp::m_TestTimer = NewLowStatic<bool>();
+uint32_t  & R4300iOp::m_NextInstruction = NewLowStatic<uint32_t>();
+OPCODE    & R4300iOp::m_Opcode = NewLowStatic<OPCODE>();
+uint32_t  & R4300iOp::m_JumpToLocation = NewLowStatic<uint32_t>();
 
 R4300iOp::Func R4300iOp::Jump_Opcode[64];
 R4300iOp::Func R4300iOp::Jump_Special[64];
@@ -44,15 +60,15 @@ R4300iOp::Func R4300iOp::Jump_CoP1_D[64];
 R4300iOp::Func R4300iOp::Jump_CoP1_W[64];
 R4300iOp::Func R4300iOp::Jump_CoP1_L[64];
 
-const uint32_t R4300iOp::SWL_MASK[4] = { 0x00000000, 0xFF000000, 0xFFFF0000, 0xFFFFFF00 };
-const uint32_t R4300iOp::SWR_MASK[4] = { 0x00FFFFFF, 0x0000FFFF, 0x000000FF, 0x00000000 };
-const uint32_t R4300iOp::LWL_MASK[4] = { 0x00000000, 0x000000FF, 0x0000FFFF, 0x00FFFFFF };
-const uint32_t R4300iOp::LWR_MASK[4] = { 0xFFFFFF00, 0xFFFF0000, 0xFF000000, 0x0000000 };
+const uint32_t * const R4300iOp::SWL_MASK = LowTable<uint32_t>({ 0x00000000, 0xFF000000, 0xFFFF0000, 0xFFFFFF00 });
+const uint32_t * const R4300iOp::SWR_MASK = LowTable<uint32_t>({ 0x00FFFFFF, 0x0000FFFF, 0x000000FF, 0x00000000 });
+const uint32_t * const R4300iOp::LWL_MASK = LowTable<uint32_t>({ 0x00000000, 0x000000FF, 0x0000FFFF, 0x00FFFFFF });
+const uint32_t * const R4300iOp::LWR_MASK = LowTable<uint32_t>({ 0xFFFFFF00, 0xFFFF0000, 0xFF000000, 0x0000000 });
 
-const int32_t   R4300iOp::SWL_SHIFT[4] = { 0, 8, 16, 24 };
-const int32_t   R4300iOp::SWR_SHIFT[4] = { 24, 16, 8, 0 };
-const int32_t   R4300iOp::LWL_SHIFT[4] = { 0, 8, 16, 24 };
-const int32_t   R4300iOp::LWR_SHIFT[4] = { 24, 16, 8, 0 };
+const int32_t  * const R4300iOp::SWL_SHIFT = LowTable<int32_t>({ 0, 8, 16, 24 });
+const int32_t  * const R4300iOp::SWR_SHIFT = LowTable<int32_t>({ 24, 16, 8, 0 });
+const int32_t  * const R4300iOp::LWL_SHIFT = LowTable<int32_t>({ 0, 8, 16, 24 });
+const int32_t  * const R4300iOp::LWR_SHIFT = LowTable<int32_t>({ 24, 16, 8, 0 });
 
 #define ADDRESS_ERROR_EXCEPTION(Address,FromRead) \
     g_Reg->DoAddressError(m_NextInstruction == JUMP,Address,FromRead);\

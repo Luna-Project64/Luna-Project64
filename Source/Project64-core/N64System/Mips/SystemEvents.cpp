@@ -57,7 +57,8 @@ const char * SystemEventName(SystemEvent event)
 CSystemEvents::CSystemEvents(CN64System * System, CPlugins * Plugins) :
     m_System(System),
     m_Plugins(Plugins),
-    m_bDoSomething(false)
+    m_bDoSomethingStorage(0),
+    m_bDoSomething(m_bDoSomethingStorage.Get())
 {
 }
 

@@ -1,6 +1,12 @@
 #pragma once
 
+#include "HeavensGate.h"
+#include <string.h>
+#include <type_traits>
+
+#if !defined(DOWS)
 #define USE_FASTCALL 1
+#endif
 
 #if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
 class CX86Ops
@@ -287,7 +293,50 @@ protected:
     static bool Is8BitReg(x86Reg Reg);
     static uint8_t CalcMultiplyCode(Multipler Multiply);
 
+#ifdef defined(__i386__) || defined(_M_IX86)
     static void * GetAddressOf(int32_t value, ...);
+#else
+    static void * GetAddressOf(int32_t value, ...);
+    /*
+     * Returns bit Index if Type is a pointer to a class, otherwise 0.
+     * The whole point of this magic is to be able to create mask to notify thunk when const ptr conversion needs to be performed.
+     */
+    template <class Type>
+    static constexpr uint32_t ObjectPointerBit(uint32_t Index)
+    {
+        return (std::is_pointer<Type>::value && std::is_class<typename std::remove_cv<typename std::remove_pointer<Type>::type>::type>::value) ? (1u << Index) : 0;
+    }
+    template <class... Args>
+    static constexpr uint32_t ObjectPointerMask(uint32_t First)
+    {
+        uint32_t Mask = 0;
+        uint32_t Index = First;
+        uint32_t Bits[] = { 0, ObjectPointerBit<Args>(Index++)... };
+        for (uint32_t Bit : Bits)
+        {
+            Mask |= Bit;
+        }
+        return Mask;
+    }
+    template <class Result, class Class, class... Args>
+    static void * GetAddressOf(Result (Class::*Function)(Args...))
+    {
+        return MemberAddressOf(&Function, sizeof(Function), 1 | ObjectPointerMask<Args...>(1));
+    }
+    template <class Result, class Class, class... Args>
+    static void * GetAddressOf(Result (Class::*Function)(Args...) const)
+    {
+        return MemberAddressOf(&Function, sizeof(Function), 1 | ObjectPointerMask<Args...>(1));
+    }
+
+    template <class Result, class... Args>
+    static void * GetAddressOf(Result (*Function)(Args...))
+    {
+        return HeavensGate::HostThunk((void *)Function, ObjectPointerMask<Args...>(0));
+    }
+    static void * MemberAddressOf(const void * Function, size_t Size, uint32_t ObjectArguments);
+#endif
+
     static void SetJump32(uint32_t * Loc, uint32_t * JumpLoc);
     static void SetJump8(uint8_t * Loc, uint8_t * JumpLoc);
 
@@ -297,8 +346,13 @@ private:
     static void AddCode8(uint8_t value);
     static void AddCode16(uint16_t value);
     static void AddCode32(uint32_t value);
+    static void AddCodeAddress(const void * Address);
 };
 
+#if defined(__i386__) || defined(_M_IX86)
 #define AddressOf(Addr) CX86Ops::GetAddressOf(5,(Addr))
+#else
+#define AddressOf(Addr) CX86Ops::GetAddressOf(Addr)
+#endif
 
 #endif

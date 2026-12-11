@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Mips/Register.h>
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
 #include <Project64-core/N64System/Recompiler/FunctionMap.h>
@@ -78,7 +79,8 @@ private:
     CMipsMemoryVM    & m_MMU;
     CRegisters       & m_Registers;
     bool             & m_EndEmulation;
-    uint32_t           m_MemoryStack;
+    CLowObject<uint32_t, LowTag::MemoryStack> m_MemoryStackStorage;
+    uint32_t         & m_MemoryStack;
     FUNCTION_PROFILE m_BlockProfile;
 
     // Quick access to registers

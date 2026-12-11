@@ -375,9 +375,9 @@ private:
     static uint32_t       m_CompilePC;
     static OPCODE         m_Opcode;
     static CX86RegInfo    m_RegWorkingSet;
-    static uint32_t       m_BranchCompare;
+    static uint32_t     & m_BranchCompare;
     static CCodeSection * m_Section;
-    static uint32_t m_TempValue;
+    static uint32_t     & m_TempValue;
 };
 
 #endif

@@ -308,6 +308,7 @@ add_library(luna SHARED
     ../Source/Project64-core/N64System/Recompiler/RecompilerMemory.cpp
     ../Source/Project64-core/N64System/Recompiler/RegBase.cpp
     ../Source/Project64-core/N64System/Recompiler/SectionInfo.cpp
+    ../Source/Project64-core/N64System/Recompiler/x86/HeavensGate.cpp
     ../Source/Project64-core/N64System/Recompiler/x86/x86ops.cpp
     ../Source/Project64-core/N64System/Recompiler/x86/x86RecompilerOps.cpp
     ../Source/Project64-core/N64System/Recompiler/x86/x86RegInfo.cpp

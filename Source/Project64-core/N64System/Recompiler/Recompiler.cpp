@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <Common/SipHash.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
+#include <Project64-core/N64System/Recompiler/x86/HeavensGate.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
 #include <Project64-core/N64System/N64System.h>
@@ -11,7 +12,8 @@ CRecompiler::CRecompiler(CMipsMemoryVM & MMU, CRegisters & Registers, bool & End
     m_MMU(MMU),
     m_Registers(Registers),
     m_EndEmulation(EndEmulation),
-    m_MemoryStack(0),
+    m_MemoryStackStorage(0),
+    m_MemoryStack(m_MemoryStackStorage.Get()),
     PROGRAM_COUNTER(Registers.m_PROGRAM_COUNTER)
 {
     CFunctionMap::AllocateMemory();
@@ -123,7 +125,7 @@ void CRecompiler::RecompilerMain_VirtualTable()
             CCompiledFunc * info = table[TableEntry];
             if (info != nullptr)
             {
-                (info->Function())();
+                HeavensGate::Execute(info->Function());
                 continue;
             }
         }
@@ -150,7 +152,7 @@ void CRecompiler::RecompilerMain_VirtualTable()
         }
 
         table[TableEntry] = info;
-        (info->Function())();
+        HeavensGate::Execute(info->Function());
     }
 }
 
@@ -348,7 +350,7 @@ void CRecompiler::RecompilerMain_Lookup()
                 }
                 JumpTable()[PhysicalAddr >> 2] = info;
             }
-            (info->Function())();
+            HeavensGate::Execute(info->Function());
         }
         else
         {
@@ -552,7 +554,7 @@ void CRecompiler::RecompilerMain_Lookup_TLB()
                 }
                 JumpTable()[PhysicalAddr >> 2] = info;
             }
-            (info->Function())();
+            HeavensGate::Execute(info->Function());
         }
         else
         {
@@ -604,7 +606,7 @@ void CRecompiler::RecompilerMain_Lookup_validate()
                     continue;
                 }
             }
-            (info->Function())();
+            HeavensGate::Execute(info->Function());
         }
         else
         {
@@ -691,7 +693,7 @@ void CRecompiler::RecompilerMain_Lookup_validate_TLB()
                 uint64_t PreNonCPUTime = g_System->m_CPU_Usage.NonCPUTime();
                 HighResTimeStamp StartTime, EndTime;
                 StartTime.SetToNow();
-                (info->Function())();
+                HeavensGate::Execute(info->Function());
                 EndTime.SetToNow();
                 uint64_t PostNonCPUTime = g_System->m_CPU_Usage.NonCPUTime();
                 uint64_t TimeTaken = EndTime.GetMicroSeconds() - StartTime.GetMicroSeconds();
@@ -716,7 +718,7 @@ void CRecompiler::RecompilerMain_Lookup_validate_TLB()
             }
             else
             {
-                (info->Function())();
+                HeavensGate::Execute(info->Function());
             }
         }
         else
