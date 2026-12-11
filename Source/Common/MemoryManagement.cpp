@@ -1,11 +1,11 @@
 #include "MemoryManagement.h"
 #include <stdint.h>
+#include <stdlib.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <errno.h>
 #include <sys/mman.h>
-#include <stdlib.h>
 #endif
 
 static bool TranslateFromMemProtect(MEM_PROTECTION memProtection, int & OsMemProtection)
