@@ -293,7 +293,7 @@ protected:
     static bool Is8BitReg(x86Reg Reg);
     static uint8_t CalcMultiplyCode(Multipler Multiply);
 
-#ifdef defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86)
     static void * GetAddressOf(int32_t value, ...);
 #else
     static void * GetAddressOf(int32_t value, ...);

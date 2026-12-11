@@ -4293,7 +4293,7 @@ void CX86Ops::SetJump8(uint8_t * Loc, uint8_t * JumpLoc)
     *Loc = (uint8_t)diffrence;
 }
 
-#ifdef defined(__i386__) || defined(_M_IX86)
+#if defined(__i386__) || defined(_M_IX86)
 void * CX86Ops::GetAddressOf(int value, ...)
 {
     void * Address;
