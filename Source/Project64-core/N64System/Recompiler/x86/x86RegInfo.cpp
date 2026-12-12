@@ -6,12 +6,13 @@
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
 #include <Project64-core/N64System/Recompiler/x86/x86RegInfo.h>
+#include <Project64-core/N64System/LowMemory.h>
 
 #include <stdio.h>
 #include <string.h>
 #include <float.h>
 
-uint32_t CX86RegInfo::m_fpuControl = 0;
+uint32_t & CX86RegInfo::m_fpuControl = NewLowStatic<uint32_t>();
 
 const char *Format_Name[] = { "Unknown", "dword", "qword", "float", "double" };
 

@@ -1,10 +1,12 @@
 #include "MemoryManagement.h"
+#include <stdint.h>
+#include <stdlib.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <errno.h>
 #include <sys/mman.h>
 #endif
-#include "MemoryManagement.h"
 
 static bool TranslateFromMemProtect(MEM_PROTECTION memProtection, int & OsMemProtection)
 {
@@ -50,14 +52,13 @@ static bool TranslateToMemProtect(int OsMemProtection, MEM_PROTECTION & memProte
 
 void* AllocateAddressSpace(size_t size, void* base_address)
 {
-    // TODO: This must allocate in lower 2GB eventually
 #ifdef _WIN32
     return VirtualAlloc(base_address, size, MEM_RESERVE | MEM_TOP_DOWN, PAGE_NOACCESS);
 #else
-    void * ptr = mmap((void*)0, size, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    void * ptr = mmap(nullptr, size, PROT_NONE, MAP_PRIVATE | MAP_ANON | MAP_32BIT, -1, 0);
     if (ptr == MAP_FAILED)
     {
-        return nullptr;
+        abort();
     }
     msync(ptr, size, MS_SYNC | MS_INVALIDATE);
     return ptr;
@@ -87,6 +88,10 @@ void* CommitMemory(void* addr, size_t size, MEM_PROTECTION memProtection)
     return VirtualAlloc(addr, size, MEM_COMMIT, OsMemProtection);
 #else
     void * ptr = mmap(addr, size, OsMemProtection, MAP_FIXED | MAP_SHARED | MAP_ANON, -1, 0);
+    if (ptr == MAP_FAILED)
+    {
+        return nullptr;
+    }
     msync(addr, size, MS_SYNC | MS_INVALIDATE);
     return ptr;
 #endif
@@ -130,4 +135,36 @@ bool ProtectMemory(void* addr, size_t size, MEM_PROTECTION memProtection, MEM_PR
 #else
     return mprotect(addr, size, OsMemProtection) == 0;
 #endif
+}
+
+void* AllocateLowPermanent(size_t size, size_t alignment)
+{
+    static uint8_t* Current = nullptr;
+    static size_t Remaining = 0;
+    const size_t ChunkSize = 0x10000; // pretty sure that is a crazy overkill
+
+    if (alignment == 0)
+    {
+        alignment = 1;
+    }
+
+    if (!Current)
+    {
+        uint8_t* block = (uint8_t*)AllocateAddressSpace(ChunkSize);
+        if (block == nullptr || CommitMemory(block, ChunkSize, MEM_READWRITE) == nullptr)
+        {
+            abort();
+        }
+        Current = block;
+        Remaining = ChunkSize;
+    }
+
+    uintptr_t aligned = ((uintptr_t)Current + alignment - 1) & ~((uintptr_t)alignment - 1);
+    if ((aligned - (uintptr_t)Current) + size > Remaining)
+        abort();
+
+    size_t used = (size_t)(aligned - (uintptr_t)Current) + size;
+    Current += used;
+    Remaining -= used;
+    return (void*)aligned;
 }

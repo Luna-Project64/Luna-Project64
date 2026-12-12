@@ -25,8 +25,8 @@ CRegInfo       CX86RecompilerOps::m_RegWorkingSet;
 STEP_TYPE      CX86RecompilerOps::m_NextInstruction;
 uint32_t       CX86RecompilerOps::m_CompilePC;
 OPCODE         CX86RecompilerOps::m_Opcode;
-uint32_t       CX86RecompilerOps::m_BranchCompare = 0;
-uint32_t       CX86RecompilerOps::m_TempValue = 0;
+uint32_t     & CX86RecompilerOps::m_BranchCompare = NewLowStatic<uint32_t>();
+uint32_t     & CX86RecompilerOps::m_TempValue = NewLowStatic<uint32_t>();
 
 /*int TestValue = 0;
 void TestFunc()
@@ -101,9 +101,17 @@ static void x86_Break_Point_DelaySlot()
     }
 }
 
-static uint32_t memory_access_address;
-static uint32_t memory_write_in_delayslot;
-static uint32_t memory_breakpoint_found = 0;
+static uint32_t & memory_access_address = NewLowStatic<uint32_t>();
+static uint32_t & memory_write_in_delayslot = NewLowStatic<uint32_t>();
+static uint32_t & memory_breakpoint_found = NewLowStatic<uint32_t>();
+
+static void ClearRspYieldedOnSemaphore()
+{
+    if (g_Plugins->RSP()->m_RspYieldedOnSemaphore)
+    {
+        *g_Plugins->RSP()->m_RspYieldedOnSemaphore = 0;
+    }
+}
 
 static void x86MemoryBreakpoint()
 {
@@ -199,10 +207,10 @@ void CX86RecompilerOps::PreCompileOpcode(void)
     MoveConstToVariable(m_CompilePC, &g_Reg->m_PROGRAM_COUNTER, "PROGRAM_COUNTER");
     if (g_SyncSystem) {
     #ifdef _WIN32
-    MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     #else
-    PushImm32((uint32_t)g_BaseSystem);
+    PushImm32(HeavensGate::HostHandle(g_BaseSystem));
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     AddConstToX86Reg(x86_ESP, 4);
     #endif
@@ -219,10 +227,10 @@ void CX86RecompilerOps::PreCompileOpcode(void)
         if (g_SyncSystem)
         {
 #ifdef _WIN32
-            MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
             Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-            PushImm32((uint32_t)g_BaseSystem);
+            PushImm32(HeavensGate::HostHandle(g_BaseSystem));
             Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -242,7 +250,7 @@ void CX86RecompilerOps::PreCompileOpcode(void)
     MoveConstToVariable(m_CompilePC,&g_Reg->m_PROGRAM_COUNTER,"PROGRAM_COUNTER");
     if (g_SyncSystem) {
     m_RegWorkingSet.BeforeCallDirect();
-    MoveConstToX86reg((uint32_t)g_BaseSystem,x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem),x86_ECX);
     Call_Direct(AddressOf(&CN64System::SyncSystemPC), "CN64System::SyncSystemPC");
     m_RegWorkingSet.AfterCallDirect();
     }
@@ -260,10 +268,10 @@ void CX86RecompilerOps::PreCompileOpcode(void)
     MoveConstToVariable(m_CompilePC,&g_Reg->m_PROGRAM_COUNTER,"PROGRAM_COUNTER");
     if (g_SyncSystem) {
     #ifdef _WIN32
-    MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     #else
-    PushImm32((uint32_t)g_BaseSystem);
+    PushImm32(HeavensGate::HostHandle(g_BaseSystem));
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     AddConstToX86Reg(x86_ESP, 4);
     #endif
@@ -281,10 +289,10 @@ void CX86RecompilerOps::PreCompileOpcode(void)
     MoveConstToVariable(m_CompilePC,&g_Reg->m_PROGRAM_COUNTER,"PROGRAM_COUNTER");
     if (g_SyncSystem) {
     #ifdef _WIN32
-    MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     #else
-    PushImm32((uint32_t)g_BaseSystem);
+    PushImm32(HeavensGate::HostHandle(g_BaseSystem));
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     AddConstToX86Reg(x86_ESP, 4);
     #endif
@@ -297,10 +305,10 @@ void CX86RecompilerOps::PreCompileOpcode(void)
     MoveConstToVariable(m_CompilePC,&g_Reg->m_PROGRAM_COUNTER,"PROGRAM_COUNTER");
     if (g_SyncSystem) {
     #ifdef _WIN32
-    MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     #else
-    PushImm32((uint32_t)g_BaseSystem);
+    PushImm32(HeavensGate::HostHandle(g_BaseSystem));
     Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
     AddConstToX86Reg(x86_ESP, 4);
     #endif
@@ -356,7 +364,7 @@ void CX86RecompilerOps::CompileReadTLBMiss(x86Reg AddressReg, x86Reg LookUpReg)
 
 void CX86RecompilerOps::CompileWriteTLBMiss(x86Reg AddressReg, x86Reg LookUpReg)
 {
-    MoveX86regToVariable(AddressReg, &g_TLBStoreAddress, "g_TLBStoreAddress");
+    MoveX86regToVariable(AddressReg, g_TLBStoreAddress, "g_TLBStoreAddress");
     TestX86RegToX86Reg(LookUpReg, LookUpReg);
     CompileExit(m_CompilePC, m_CompilePC, m_RegWorkingSet, CExitInfo::TLBWriteMiss, false, JeLabel32);
 }
@@ -2682,10 +2690,10 @@ void CX86RecompilerOps::CACHE()
             Push(x86_EAX);
         }
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_Recompiler, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_Recompiler), x86_ECX);
         Call_Direct(AddressOf(&CRecompiler::ClearRecompCode_Virt), "CRecompiler::ClearRecompCode_Virt");
 #else
-        PushImm32((uint32_t)g_Recompiler);
+        PushImm32(HeavensGate::HostHandle(g_Recompiler));
         Call_Direct(AddressOf(&CRecompiler::ClearRecompCode_Virt), "CRecompiler::ClearRecompCode_Virt");
         AddConstToX86Reg(x86_ESP, 16);
 #endif
@@ -3242,10 +3250,10 @@ void CX86RecompilerOps::LW_NonMemory(x86Reg Reg, uint32_t PAddr, bool UpdateCycl
     PushImm32("TempValue", (uint32_t)&m_TempValue);
     PushImm32(PAddr);
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)(g_MMU), x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_MMU), x86_ECX);
     Call_Direct(AddressOf(&CMipsMemoryVM::LW_NonMemory), "CMipsMemoryVM::LW_NonMemory");
 #else
-    PushImm32((uint32_t)(g_MMU));
+    PushImm32(HeavensGate::HostHandle(g_MMU));
     Call_Direct(AddressOf(&CMipsMemoryVM::LW_NonMemory), "CMipsMemoryVM::LW_NonMemory");
     AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -3349,10 +3357,10 @@ void CX86RecompilerOps::LW_KnownAddress(x86Reg Reg, uint32_t VAddr)
                 m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
                 m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-                MoveConstToX86reg((uint32_t)g_MMU, x86_ECX);
+                MoveConstToX86reg(HeavensGate::HostHandle(g_MMU), x86_ECX);
                 Call_Direct(AddressOf(&CMipsMemoryVM::UpdateHalfLine), "CMipsMemoryVM::UpdateHalfLine");
 #else
-                PushImm32((uint32_t)g_MMU);
+                PushImm32(HeavensGate::HostHandle(g_MMU));
                 Call_Direct(AddressOf(&CMipsMemoryVM::UpdateHalfLine), "CMipsMemoryVM::UpdateHalfLine");
                 AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -3378,10 +3386,10 @@ void CX86RecompilerOps::LW_KnownAddress(x86Reg Reg, uint32_t VAddr)
                     m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
                     m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-                    MoveConstToX86reg((uint32_t)g_Audio, x86_ECX);
+                    MoveConstToX86reg(HeavensGate::HostHandle(g_Audio), x86_ECX);
                     Call_Direct(AddressOf(&CAudio::GetLength), "CAudio::GetLength");
 #else
-                    PushImm32((uint32_t)g_Audio);
+                    PushImm32(HeavensGate::HostHandle(g_Audio));
                     Call_Direct(AddressOf(&CAudio::GetLength), "CAudio::GetLength");
                     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -3410,10 +3418,10 @@ void CX86RecompilerOps::LW_KnownAddress(x86Reg Reg, uint32_t VAddr)
                 {
                     m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-                    MoveConstToX86reg((uint32_t)g_Audio, x86_ECX);
+                    MoveConstToX86reg(HeavensGate::HostHandle(g_Audio), x86_ECX);
                     Call_Direct(AddressOf(&CAudio::GetStatus), "GetStatus");
 #else
-                    PushImm32((uint32_t)g_Audio);
+                    PushImm32(HeavensGate::HostHandle(g_Audio));
                     Call_Direct(AddressOf(&CAudio::GetStatus), "GetStatus");
                     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -7889,10 +7897,10 @@ void CX86RecompilerOps::COP0_MF()
         m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -7912,10 +7920,10 @@ void CX86RecompilerOps::COP0_DMF()
         m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -7969,10 +7977,10 @@ void CX86RecompilerOps::COP0_MT()
         m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -7992,10 +8000,10 @@ void CX86RecompilerOps::COP0_MT()
         AndConstToVariable((uint32_t)~CAUSE_IP7, &g_Reg->FAKE_CAUSE_REGISTER, "FAKE_CAUSE_REGISTER");
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateCompareTimer), "CSystemTimer::UpdateCompareTimer");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::UpdateCompareTimer), "CSystemTimer::UpdateCompareTimer");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8007,10 +8015,10 @@ void CX86RecompilerOps::COP0_MT()
         m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8028,7 +8036,7 @@ void CX86RecompilerOps::COP0_MT()
             MoveX86regToVariable(Map_TempReg(x86_Any, m_Opcode.rt, false), &_CP0[m_Opcode.rd], CRegName::Cop0[m_Opcode.rd]);
         }
         m_RegWorkingSet.BeforeCallDirect();
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateCompareTimer), "CSystemTimer::UpdateCompareTimer");
         m_RegWorkingSet.AfterCallDirect();
         break;
@@ -8053,10 +8061,10 @@ void CX86RecompilerOps::COP0_MT()
                  Jump = *g_RecompPos - 1;
                  m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-                 MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+                 MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
                  Call_Direct(AddressOf(&CRegisters::FixFpuLocations), "CRegisters::FixFpuLocations");
 #else
-                 PushImm32((uint32_t)g_Reg);
+                 PushImm32(HeavensGate::HostHandle(g_Reg));
                  Call_Direct(AddressOf(&CRegisters::FixFpuLocations), "CRegisters::FixFpuLocations");
                  AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8065,10 +8073,10 @@ void CX86RecompilerOps::COP0_MT()
 
                  m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-                 MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+                 MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
                  Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-                 PushImm32((uint32_t)g_Reg);
+                 PushImm32(HeavensGate::HostHandle(g_Reg));
                  Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
                  AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8082,10 +8090,10 @@ void CX86RecompilerOps::COP0_MT()
 
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8119,10 +8127,10 @@ void CX86RecompilerOps::COP0_MT()
         }*/
         m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
         Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-        PushImm32((uint32_t)g_Reg);
+        PushImm32(HeavensGate::HostHandle(g_Reg));
         Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8144,10 +8152,10 @@ void CX86RecompilerOps::COP0_CO_TLBR(void)
     if (!g_System->bUseTlb()) { return; }
     m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_TLB, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_TLB), x86_ECX);
     Call_Direct(AddressOf(&CTLB::ReadEntry), "CTLB::ReadEntry");
 #else
-    PushImm32((uint32_t)g_TLB);
+    PushImm32(HeavensGate::HostHandle(g_TLB));
     Call_Direct(AddressOf(&CTLB::ReadEntry), "CTLB::ReadEntry");
     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8163,10 +8171,10 @@ void CX86RecompilerOps::COP0_CO_TLBWI(void)
     AndConstToX86Reg(x86_ECX, 0x1F);
     Push(x86_ECX);
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_TLB, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_TLB), x86_ECX);
     Call_Direct(AddressOf(&CTLB::WriteEntry), "CTLB::WriteEntry");
 #else
-    PushImm32((uint32_t)g_TLB);
+    PushImm32(HeavensGate::HostHandle(g_TLB));
     Call_Direct(AddressOf(&CTLB::WriteEntry), "CTLB::WriteEntry");
     AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -8182,10 +8190,10 @@ void CX86RecompilerOps::COP0_CO_TLBWR(void)
     m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
     m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
     Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
 #else
-    PushImm32((uint32_t)g_SystemTimer);
+    PushImm32(HeavensGate::HostHandle(g_SystemTimer));
     Call_Direct(AddressOf(&CSystemTimer::UpdateTimers), "CSystemTimer::UpdateTimers");
     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -8195,10 +8203,10 @@ void CX86RecompilerOps::COP0_CO_TLBWR(void)
     AndConstToX86Reg(x86_ECX, 0x1F);
     Push(x86_ECX);
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_TLB, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_TLB), x86_ECX);
     Call_Direct(AddressOf(&CTLB::WriteEntry), "CTLB::WriteEntry");
 #else
-    PushImm32((uint32_t)g_TLB);
+    PushImm32(HeavensGate::HostHandle(g_TLB));
     Call_Direct(AddressOf(&CTLB::WriteEntry), "CTLB::WriteEntry");
     AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -8210,10 +8218,10 @@ void CX86RecompilerOps::COP0_CO_TLBP(void)
     if (!g_System->bUseTlb()) { return; }
     m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_TLB, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_TLB), x86_ECX);
     Call_Direct(AddressOf(&CTLB::Probe), "CTLB::TLB_Probe");
 #else
-    PushImm32((uint32_t)g_TLB);
+    PushImm32(HeavensGate::HostHandle(g_TLB));
     Call_Direct(AddressOf(&CTLB::Probe), "CTLB::TLB_Probe");
     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -9195,10 +9203,10 @@ void CX86RecompilerOps::UnknownOpcode()
     if (g_SyncSystem)
     {
 #ifdef _WIN32
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -9220,10 +9228,10 @@ void CX86RecompilerOps::ClearCachedInstructionInfo()
     MoveConstToVariable(m_CompilePC, &g_Reg->m_PROGRAM_COUNTER, "PROGRAM_COUNTER");
     if (g_SyncSystem) {
 #ifdef _WIN32
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -9309,10 +9317,10 @@ void CX86RecompilerOps::ExitCodeBlock()
     if (g_SyncSystem)
     {
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -9358,10 +9366,10 @@ void CX86RecompilerOps::CompileInPermLoop(CRegInfo & RegSet, uint32_t ProgramCou
     UpdateCounters(RegSet, false, true);
     Call_Direct(AddressOf(CInterpreterCPU::InPermLoop), "CInterpreterCPU::InPermLoop");
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
     Call_Direct(AddressOf(&CSystemTimer::TimerDone), "CSystemTimer::TimerDone");
 #else
-    PushImm32((uint32_t)g_SystemTimer);
+    PushImm32(HeavensGate::HostHandle(g_SystemTimer));
     Call_Direct(AddressOf(&CSystemTimer::TimerDone), "CSystemTimer::TimerDone");
     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -9370,10 +9378,10 @@ void CX86RecompilerOps::CompileInPermLoop(CRegInfo & RegSet, uint32_t ProgramCou
     if (g_SyncSystem)
     {
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10125,12 +10133,12 @@ void CX86RecompilerOps::UpdateSyncCPU(CRegInfo & RegSet, uint32_t Cycles)
     WriteX86Comment("Updating sync CPU");
     RegSet.BeforeCallDirect();
     PushImm32(stdstr_f("%d", Cycles).c_str(), Cycles);
-    PushImm32("g_SyncSystem", (uint32_t)g_SyncSystem);
+    PushImm32("g_SyncSystem", HeavensGate::HostHandle(g_SyncSystem));
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_System, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_System), x86_ECX);
     Call_Direct(AddressOf(&CN64System::UpdateSyncCPU), "CN64System::UpdateSyncCPU");
 #else
-    PushImm32((uint32_t)g_System);
+    PushImm32(HeavensGate::HostHandle(g_System));
     Call_Direct(AddressOf(&CN64System::UpdateSyncCPU), "CN64System::UpdateSyncCPU");
     AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -10160,10 +10168,10 @@ void CX86RecompilerOps::UpdateCounters(CRegInfo & RegSet, bool CheckTimer, bool 
         uint8_t * Jump = *g_RecompPos - 1;
         RegSet.BeforeCallDirect();
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemTimer, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemTimer), x86_ECX);
         Call_Direct(AddressOf(&CSystemTimer::TimerDone), "CSystemTimer::TimerDone");
 #else
-        PushImm32((uint32_t)g_SystemTimer);
+        PushImm32(HeavensGate::HostHandle(g_SystemTimer));
         Call_Direct(AddressOf(&CSystemTimer::TimerDone), "CSystemTimer::TimerDone");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10189,10 +10197,10 @@ void CX86RecompilerOps::CompileSystemCheck(uint32_t TargetPC, const CRegInfo & R
     RegSetCopy.WriteBackRegisters();
 
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_SystemEvents, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_SystemEvents), x86_ECX);
     Call_Direct(AddressOf(&CSystemEvents::ExecuteEvents), "CSystemEvents::ExecuteEvents");
 #else
-    PushImm32((uint32_t)g_SystemEvents);
+    PushImm32(HeavensGate::HostHandle(g_SystemEvents));
     Call_Direct(AddressOf(&CSystemEvents::ExecuteEvents), "CSystemEvents::ExecuteEvents");
     AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10216,10 +10224,10 @@ void CX86RecompilerOps::CompileExecuteBP(void)
     if (g_SyncSystem)
     {
 #ifdef _WIN32
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10243,10 +10251,10 @@ void CX86RecompilerOps::CompileExecuteDelaySlotBP(void)
     if (g_SyncSystem)
     {
 #ifdef _WIN32
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10265,10 +10273,10 @@ void CX86RecompilerOps::OverflowDelaySlot(bool TestTimer)
     if (g_SyncSystem)
     {
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-        PushImm32((uint32_t)g_BaseSystem);
+        PushImm32(HeavensGate::HostHandle(g_BaseSystem));
         Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10294,10 +10302,10 @@ void CX86RecompilerOps::OverflowDelaySlot(bool TestTimer)
     if (g_System->bFastSP() && g_Recompiler)
     {
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_Recompiler, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_Recompiler), x86_ECX);
         Call_Direct(AddressOf(&CRecompiler::ResetMemoryStackPos), "CRecompiler::ResetMemoryStackPos");
 #else
-        PushImm32((uint32_t)g_Recompiler);
+        PushImm32(HeavensGate::HostHandle(g_Recompiler));
         Call_Direct(AddressOf(&CRecompiler::ResetMemoryStackPos), "CRecompiler::ResetMemoryStackPos");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10377,10 +10385,10 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
         if (g_SyncSystem)
         {
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
             Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
 #else
-            PushImm32((uint32_t)g_BaseSystem);
+            PushImm32(HeavensGate::HostHandle(g_BaseSystem));
             Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10481,10 +10489,10 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
         break;
     case CExitInfo::DoCPU_Action:
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_SystemEvents, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_SystemEvents), x86_ECX);
         Call_Direct(AddressOf(&CSystemEvents::ExecuteEvents), "CSystemEvents::ExecuteEvents");
 #else
-        PushImm32((uint32_t)g_SystemEvents);
+        PushImm32(HeavensGate::HostHandle(g_SystemEvents));
         Call_Direct(AddressOf(&CSystemEvents::ExecuteEvents), "CSystemEvents::ExecuteEvents");
         AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10495,10 +10503,10 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
              bool bDelay = m_NextInstruction == JUMP || m_NextInstruction == DELAY_SLOT;
              PushImm32(bDelay ? "true" : "false", bDelay);
 #ifdef _MSC_VER
-             MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+             MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
              Call_Direct(AddressOf(&CRegisters::DoSysCallException), "CRegisters::DoSysCallException");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
              Call_Direct(AddressOf(&CRegisters::DoSysCallException), "CRegisters::DoSysCallException");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10511,10 +10519,10 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
             PushImm32("1", 1);
             PushImm32(bDelay ? "true" : "false", bDelay);
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::DoCopUnusableException), "CRegisters::DoCopUnusableException");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::DoCopUnusableException), "CRegisters::DoCopUnusableException");
             AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -10530,7 +10538,7 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
         }
         if (g_SyncSystem)
         {
-            MoveConstToX86reg((uint32_t)g_BaseSystem, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_BaseSystem), x86_ECX);
             Call_Direct(AddressOf(&CN64System::SyncSystem), "CN64System::SyncSystem");
         }
         X86BreakPoint(__FILEW__, __LINE__);
@@ -10544,10 +10552,10 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
         Push(x86_EDX);
         PushImm32(m_NextInstruction == JUMP || m_NextInstruction == DELAY_SLOT);
 #ifdef _MSC_VER
-        MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+        MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
         Call_Direct(AddressOf(&CRegisters::DoTLBReadMiss), "CRegisters::DoTLBReadMiss");
 #else
-        PushImm32((uint32_t)g_Reg);
+        PushImm32(HeavensGate::HostHandle(g_Reg));
         Call_Direct(AddressOf(&CRegisters::DoTLBReadMiss), "CRegisters::DoTLBReadMiss");
         AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -10594,10 +10602,10 @@ void CX86RecompilerOps::Compile_StoreInstructClean(x86Reg AddressReg, int32_t Le
     PushImm32(Length);
     Push(AddressReg);
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)g_Recompiler, x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_Recompiler), x86_ECX);
     Call_Direct(AddressOf(&CRecompiler::ClearRecompCode_Virt), "CRecompiler::ClearRecompCode_Virt");
 #else
-    PushImm32((uint32_t)g_Recompiler);
+    PushImm32(HeavensGate::HostHandle(g_Recompiler));
     Call_Direct(AddressOf(&CRecompiler::ClearRecompCode_Virt), "CRecompiler::ClearRecompCode_Virt");
     AddConstToX86Reg(x86_ESP, 16);
 #endif
@@ -10620,7 +10628,7 @@ void CX86RecompilerOps::Compile_StoreInstructClean(x86Reg AddressReg, int32_t Le
     PushImm32("CRecompiler::Remove_StoreInstruc",CRecompiler::Remove_StoreInstruc);
     PushImm32(strLen.c_str(),Length);
     Push(AddressReg);
-    MoveConstToX86reg((uint32_t)g_Recompiler,x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_Recompiler),x86_ECX);
     Call_Direct(AddressOf(&CRecompiler::ClearRecompCode_Virt), "CRecompiler::ClearRecompCode_Virt");
     m_RegWorkingSet.AfterCallDirect();
 
@@ -10842,10 +10850,10 @@ void CX86RecompilerOps::SW_NonMemory_Const(uint32_t Value, uint32_t PAddr, bool 
     PushImm32(Value);
     PushImm32(PAddr);
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)(g_MMU), x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_MMU), x86_ECX);
     Call_Direct(AddressOf(&CMipsMemoryVM::SW_NonMemory), "CMipsMemoryVM::SW_NonMemory");
 #else
-    PushImm32((uint32_t)(g_MMU));
+    PushImm32(HeavensGate::HostHandle(g_MMU));
     Call_Direct(AddressOf(&CMipsMemoryVM::SW_NonMemory), "CMipsMemoryVM::SW_NonMemory");
     AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -10942,10 +10950,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             MoveConstToVariable(Value, &g_Reg->SP_RD_LEN_REG, "SP_RD_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::SP_DMA_READ), "CDMA::SP_DMA_READ");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::SP_DMA_READ), "CDMA::SP_DMA_READ");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -10969,7 +10977,12 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             break;
         case 0x04080000:
             MoveConstToVariable(Value & 0xFFC, &g_Reg->SP_PC_REG, "SP_PC_REG");
-            if (auto y = g_Plugins->RSP()->m_RspYieldedOnSemaphore) MoveConstToVariable(0, y, "SP Yield");
+            if (g_Plugins->RSP()->m_RspYieldedOnSemaphore)
+            {
+                m_RegWorkingSet.BeforeCallDirect();
+                Call_Direct((void *)ClearRspYieldedOnSemaphore, "ClearRspYieldedOnSemaphore");
+                m_RegWorkingSet.AfterCallDirect();
+            }
 
             break;
         default:
@@ -10987,11 +11000,11 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             PushImm32(Value);
             PushImm32(PAddr);
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)(g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CMipsMemoryVM::SW_NonMemory), "CMipsMemoryVM::SW_NonMemory");
             m_RegWorkingSet.AfterCallDirect();
 #else
-            PushImm32((uint32_t)(g_MMU));
+            PushImm32(HeavensGate::HostHandle(g_MMU));
             Call_Direct(AddressOf(&CMipsMemoryVM::SW_NonMemory), "CMipsMemoryVM::SW_NonMemory");
             AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -11160,10 +11173,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             AndConstToVariable((uint32_t)~MI_INTR_VI, &g_Reg->MI_INTR_REG, "MI_INTR_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11195,7 +11208,7 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             if (g_System->bFixedAudio())
             {
                 // X86BreakPoint(__FILE__, __LINE__);
-                MoveConstToX86reg((uint32_t)g_Audio, x86_ECX);
+                MoveConstToX86reg(HeavensGate::HostHandle(g_Audio), x86_ECX);
                 Call_Direct(AddressOf(&CAudio::LenChanged), "LenChanged");
             }
             else
@@ -11211,10 +11224,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             AndConstToVariable((uint32_t)~MI_INTR_AI, &g_Reg->m_AudioIntrReg, "m_AudioIntrReg");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11241,10 +11254,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             MoveConstToVariable(Value, &g_Reg->PI_RD_LEN_REG, "PI_RD_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::PI_DMA_READ), "CDMA::PI_DMA_READ");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::PI_DMA_READ), "CDMA::PI_DMA_READ");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11257,10 +11270,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             MoveConstToVariable(Value, &g_Reg->PI_WR_LEN_REG, "PI_WR_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::PI_DMA_WRITE), "CDMA::PI_DMA_WRITE");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::PI_DMA_WRITE), "CDMA::PI_DMA_WRITE");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11272,10 +11285,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
                 AndConstToVariable((uint32_t)~MI_INTR_PI, &g_Reg->MI_INTR_REG, "MI_INTR_REG");
                 m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-                MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+                MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
                 Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-                PushImm32((uint32_t)g_Reg);
+                PushImm32(HeavensGate::HostHandle(g_Reg));
                 Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
                 AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11322,10 +11335,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             MoveConstToVariable(Value, &g_Reg->SI_PIF_ADDR_RD64B_REG, "SI_PIF_ADDR_RD64B_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CPifRam *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CPifRam *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CPifRam::SI_DMA_READ), "CPifRam::SI_DMA_READ");
 #else
-            PushImm32((uint32_t)((CPifRam *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CPifRam *)g_MMU));
             Call_Direct(AddressOf(&CPifRam::SI_DMA_READ), "CPifRam::SI_DMA_READ");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11338,10 +11351,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             MoveConstToVariable(Value, &g_Reg->SI_PIF_ADDR_WR64B_REG, "SI_PIF_ADDR_WR64B_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CPifRam *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CPifRam *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CPifRam::SI_DMA_WRITE), "CPifRam::SI_DMA_WRITE");
 #else
-            PushImm32((uint32_t)((CPifRam *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CPifRam *)g_MMU));
             Call_Direct(AddressOf(&CPifRam::SI_DMA_WRITE), "CPifRam::SI_DMA_WRITE");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11352,10 +11365,10 @@ void CX86RecompilerOps::SW_Const(uint32_t Value, uint32_t VAddr)
             AndConstToVariable((uint32_t)~SI_STATUS_INTERRUPT, &g_Reg->SI_STATUS_REG, "SI_STATUS_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11409,10 +11422,10 @@ void CX86RecompilerOps::SW_NonMemory_Register(x86Reg Reg, uint32_t PAddr, bool U
     Push(Reg);
     PushImm32(PAddr);
 #ifdef _MSC_VER
-    MoveConstToX86reg((uint32_t)(g_MMU), x86_ECX);
+    MoveConstToX86reg(HeavensGate::HostHandle(g_MMU), x86_ECX);
     Call_Direct(AddressOf(&CMipsMemoryVM::SW_NonMemory), "CMipsMemoryVM::SW_NonMemory");
 #else
-    PushImm32((uint32_t)(g_MMU));
+    PushImm32(HeavensGate::HostHandle(g_MMU));
     Call_Direct(AddressOf(&CMipsMemoryVM::SW_NonMemory), "CMipsMemoryVM::SW_NonMemory");
     AddConstToX86Reg(x86_ESP, 12);
 #endif
@@ -11471,10 +11484,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             MoveX86regToVariable(Reg, &g_Reg->SP_RD_LEN_REG, "SP_RD_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::SP_DMA_READ), "CDMA::SP_DMA_READ");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::SP_DMA_READ), "CDMA::SP_DMA_READ");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11484,10 +11497,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             MoveX86regToVariable(Reg, &g_Reg->SP_WR_LEN_REG, "SP_WR_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::SP_DMA_WRITE), "CDMA::SP_DMA_WRITE");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::SP_DMA_WRITE), "CDMA::SP_DMA_WRITE");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11518,7 +11531,12 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
         case 0x04080000:
             MoveX86regToVariable(Reg, &g_Reg->SP_PC_REG, "SP_PC_REG");
             AndConstToVariable(0xFFC, &g_Reg->SP_PC_REG, "SP_PC_REG");
-            if (auto y = g_Plugins->RSP()->m_RspYieldedOnSemaphore) MoveConstToVariable(0, y, "SP Yield");
+            if (g_Plugins->RSP()->m_RspYieldedOnSemaphore)
+            {
+                m_RegWorkingSet.BeforeCallDirect();
+                Call_Direct((void *)ClearRspYieldedOnSemaphore, "ClearRspYieldedOnSemaphore");
+                m_RegWorkingSet.AfterCallDirect();
+            }
             break;
         default:
             if (PAddr < 0x04002000)
@@ -11607,10 +11625,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             AndConstToVariable((uint32_t)~MI_INTR_VI, &g_Reg->MI_INTR_REG, "MI_INTR_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11645,10 +11663,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             if (g_System->bFixedAudio())
             {
 #ifdef _MSC_VER
-                MoveConstToX86reg((uint32_t)g_Audio, x86_ECX);
+                MoveConstToX86reg(HeavensGate::HostHandle(g_Audio), x86_ECX);
                 Call_Direct(AddressOf(&CAudio::LenChanged), "LenChanged");
 #else
-                PushImm32((uint32_t)g_Audio);
+                PushImm32(HeavensGate::HostHandle(g_Audio));
                 Call_Direct(AddressOf(&CAudio::LenChanged), "LenChanged");
                 AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11668,10 +11686,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             AndConstToVariable((uint32_t)~MI_INTR_AI, &g_Reg->m_AudioIntrReg, "m_AudioIntrReg");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11706,10 +11724,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             MoveX86regToVariable(Reg, &g_Reg->PI_RD_LEN_REG, "PI_RD_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::PI_DMA_READ), "CDMA::PI_DMA_READ");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::PI_DMA_READ), "CDMA::PI_DMA_READ");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11722,10 +11740,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             MoveX86regToVariable(Reg, &g_Reg->PI_WR_LEN_REG, "PI_WR_LEN_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CDMA *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CDMA *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CDMA::PI_DMA_WRITE), "CDMA::PI_DMA_WRITE");
 #else
-            PushImm32((uint32_t)((CDMA *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CDMA *)g_MMU));
             Call_Direct(AddressOf(&CDMA::PI_DMA_WRITE), "CDMA::PI_DMA_WRITE");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11739,10 +11757,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             AndConstToVariable((uint32_t)~MI_INTR_PI, &g_Reg->MI_INTR_REG, "MI_INTR_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11810,10 +11828,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             MoveX86regToVariable(Reg, &g_Reg->SI_PIF_ADDR_RD64B_REG, "SI_PIF_ADDR_RD64B_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CPifRam *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CPifRam *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CPifRam::SI_DMA_READ), "CPifRam::SI_DMA_READ");
 #else
-            PushImm32((uint32_t)((CPifRam *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CPifRam *)g_MMU));
             Call_Direct(AddressOf(&CPifRam::SI_DMA_READ), "CPifRam::SI_DMA_READ");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11823,10 +11841,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             MoveX86regToVariable(Reg, &g_Reg->SI_PIF_ADDR_WR64B_REG, "SI_PIF_ADDR_WR64B_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)((CPifRam *)g_MMU), x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle((CPifRam *)g_MMU), x86_ECX);
             Call_Direct(AddressOf(&CPifRam::SI_DMA_WRITE), "CPifRam::SI_DMA_WRITE");
 #else
-            PushImm32((uint32_t)((CPifRam *)g_MMU));
+            PushImm32(HeavensGate::HostHandle((CPifRam *)g_MMU));
             Call_Direct(AddressOf(&CPifRam::SI_DMA_WRITE), "CPifRam::SI_DMA_WRITE");
             AddConstToX86Reg(x86_ESP, 4);
 #endif
@@ -11837,10 +11855,10 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
             AndConstToVariable((uint32_t)~SI_STATUS_INTERRUPT, &g_Reg->SI_STATUS_REG, "SI_STATUS_REG");
             m_RegWorkingSet.BeforeCallDirect();
 #ifdef _MSC_VER
-            MoveConstToX86reg((uint32_t)g_Reg, x86_ECX);
+            MoveConstToX86reg(HeavensGate::HostHandle(g_Reg), x86_ECX);
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
 #else
-            PushImm32((uint32_t)g_Reg);
+            PushImm32(HeavensGate::HostHandle(g_Reg));
             Call_Direct(AddressOf(&CRegisters::CheckInterrupts), "CRegisters::CheckInterrupts");
             AddConstToX86Reg(x86_ESP, 4);
 #endif

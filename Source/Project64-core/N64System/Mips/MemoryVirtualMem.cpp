@@ -33,10 +33,10 @@ static inline uint16_t _byteswap_ushort(uint16_t v)
 
 uint8_t * CMipsMemoryVM::m_Reserve1 = nullptr;
 uint8_t * CMipsMemoryVM::m_Reserve2 = nullptr;
-uint32_t CMipsMemoryVM::m_MemLookupAddress = 0;
-MIPS_DWORD CMipsMemoryVM::m_MemLookupValue;
+uint32_t & CMipsMemoryVM::m_MemLookupAddress = NewLowStatic<uint32_t>();
+MIPS_DWORD & CMipsMemoryVM::m_MemLookupValue = NewLowStatic<MIPS_DWORD>();
 bool CMipsMemoryVM::m_MemLookupValid = true;
-uint32_t CMipsMemoryVM::RegModValue;
+uint32_t & CMipsMemoryVM::RegModValue = NewLowStatic<uint32_t>();
 
 bool IsLibDragon = false;
 uint8_t RamProducingEntropyBits = 0;
@@ -112,7 +112,8 @@ CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly) :
     m_RomSize(0),
     m_RomWrittenTo(false),
     m_RomWroteValue(0),
-    m_HalfLine(0),
+    m_HalfLineStorage(0),
+    m_HalfLine(m_HalfLineStorage.Get()),
     m_HalfLineCheck(false),
     m_FieldSerration(0),
     m_TLB_ReadMap(nullptr),
@@ -159,7 +160,7 @@ void CMipsMemoryVM::Reset(bool /*EraseMemory*/)
         memset(m_TLB_WriteMap, -1, 0xFFFFF * sizeof(m_TLB_WriteMap[0]));
         for (uint32_t Address = 0x80000000; Address < 0xC0000000; Address += 0x1000)
         {
-            uint64_t toWrite = ((size_t)m_RDRAM + (Address & 0x1FFFFFFF)) - Address;
+            uint32_t toWrite = TlbMapEntry(m_RDRAM + (Address & 0x1FFFFFFF), Address);
             m_TLB_ReadMap[Address >> 12] = toWrite;
             m_TLB_WriteMap[Address >> 12] = toWrite;
         }
@@ -172,8 +173,8 @@ void CMipsMemoryVM::Reset(bool /*EraseMemory*/)
             uint32_t End = Start + Len;
             for (uint32_t Address = Start; Address < End; Address += 0x1000)
             {
-                m_TLB_ReadMap[Address >> 12] = ((size_t)m_RDRAM + (Address - Start + PAddr)) - Address;
-                m_TLB_WriteMap[Address >> 12] = ((size_t)m_RDRAM + (Address - Start + PAddr)) - Address;
+                m_TLB_ReadMap[Address >> 12] = TlbMapEntry(m_RDRAM + (Address - Start + PAddr), Address);
+                m_TLB_WriteMap[Address >> 12] = TlbMapEntry(m_RDRAM + (Address - Start + PAddr), Address);
             }
         }
     }
@@ -182,8 +183,8 @@ void CMipsMemoryVM::Reset(bool /*EraseMemory*/)
 void CMipsMemoryVM::ReserveMemory()
 {
     size_t ramOffset = ShadowRamEnabled ? SHADOW_RAM_OFFSET : 0;
-    m_Reserve1 = (uint8_t *)AllocateAddressSpaceLow(ramOffset + 0x20000000, (void *)g_Settings->LoadDword(Setting_FixedRdramAddress));
-    m_Reserve2 = (uint8_t *)AllocateAddressSpaceLow(0x04002000);
+    m_Reserve1 = (uint8_t *)AllocateAddressSpace(ramOffset + 0x20000000, (void *)g_Settings->LoadDword(Setting_FixedRdramAddress));
+    m_Reserve2 = (uint8_t *)AllocateAddressSpace(0x04002000);
 }
 
 void CMipsMemoryVM::FreeReservedMemory()
@@ -305,8 +306,8 @@ bool CMipsMemoryVM::Initialize(bool SyncSystem)
 
     CPifRam::Reset();
 
-    m_TLB_ReadMap = new size_t[0x100000];
-    m_TLB_WriteMap = new size_t[0x100000];
+    m_TLB_ReadMap = (uint32_t *)AllocateLowPages(TlbMapBytes);
+    m_TLB_WriteMap = (uint32_t *)AllocateLowPages(TlbMapBytes);
     Reset(false);
     return true;
 }
@@ -359,12 +360,12 @@ void CMipsMemoryVM::FreeMemory()
     }
     if (m_TLB_ReadMap)
     {
-        delete[] m_TLB_ReadMap;
+        FreeLowPages(m_TLB_ReadMap, TlbMapBytes);
         m_TLB_ReadMap = nullptr;
     }
     if (m_TLB_WriteMap)
     {
-        delete[] m_TLB_WriteMap;
+        FreeLowPages(m_TLB_WriteMap, TlbMapBytes);
         m_TLB_WriteMap = nullptr;
     }
     CPifRam::Reset();
@@ -412,7 +413,7 @@ bool CMipsMemoryVM::LB_VAddr(uint32_t VAddr, uint8_t& Value)
         return false;
     }
 
-    Value = *(uint8_t*)(m_TLB_ReadMap[VAddr >> 12] + (VAddr ^ 3));
+    Value = *(uint8_t*)TlbHostAddress(m_TLB_ReadMap[VAddr >> 12], (VAddr ^ 3));
     return true;
 }
 
@@ -423,7 +424,7 @@ bool CMipsMemoryVM::LH_VAddr(uint32_t VAddr, uint16_t& Value)
         return false;
     }
 
-    Value = *(uint16_t*)(m_TLB_ReadMap[VAddr >> 12] + (VAddr ^ 2));
+    Value = *(uint16_t*)TlbHostAddress(m_TLB_ReadMap[VAddr >> 12], (VAddr ^ 2));
     return true;
 }
 
@@ -439,13 +440,13 @@ bool CMipsMemoryVM::LW_VAddr(uint32_t VAddr, uint32_t& Value)
         }
     }
 
-    uint8_t* BaseAddress = (uint8_t*)m_TLB_ReadMap[VAddr >> 12];
-    if (BaseAddress == (uint8_t*)-1)
+    uint32_t Map = m_TLB_ReadMap[VAddr >> 12];
+    if (Map == (uint32_t)-1)
     {
         return false;
     }
 
-    Value = *(uint32_t*)(BaseAddress + VAddr);
+    Value = *(uint32_t*)TlbHostAddress(Map, VAddr);
 
     //	if (LookUpMode == FuncFind_ChangeMemory)
     //	{
@@ -465,8 +466,8 @@ bool CMipsMemoryVM::LD_VAddr(uint32_t VAddr, uint64_t& Value)
         return false;
     }
 
-    *((uint32_t*)(&Value) + 1) = *(uint32_t*)(m_TLB_ReadMap[VAddr >> 12] + VAddr);
-    *((uint32_t*)(&Value) + 0) = *(uint32_t*)(m_TLB_ReadMap[VAddr >> 12] + VAddr + 4);
+    *((uint32_t*)(&Value) + 1) = *(uint32_t*)TlbHostAddress(m_TLB_ReadMap[VAddr >> 12], VAddr);
+    *((uint32_t*)(&Value) + 0) = *(uint32_t*)TlbHostAddress(m_TLB_ReadMap[VAddr >> 12], VAddr + 4);
     return true;
 }
 
@@ -546,7 +547,7 @@ bool CMipsMemoryVM::SB_VAddr(uint32_t VAddr, uint8_t Value)
         return false;
     }
 
-    *(uint8_t*)(m_TLB_WriteMap[VAddr >> 12] + (VAddr ^ 3)) = Value;
+    *(uint8_t*)TlbHostAddress(m_TLB_WriteMap[VAddr >> 12], (VAddr ^ 3)) = Value;
     return true;
 }
 
@@ -557,7 +558,7 @@ bool CMipsMemoryVM::SH_VAddr(uint32_t VAddr, uint16_t Value)
         return false;
     }
 
-    *(uint16_t*)(m_TLB_WriteMap[VAddr >> 12] + (VAddr ^ 2)) = Value;
+    *(uint16_t*)TlbHostAddress(m_TLB_WriteMap[VAddr >> 12], (VAddr ^ 2)) = Value;
     return true;
 }
 
@@ -624,7 +625,7 @@ bool CMipsMemoryVM::SW_VAddr(uint32_t VAddr, uint32_t Value)
         }
     }
 
-    *(uint32_t*)(m_TLB_WriteMap[VAddr >> 12] + VAddr) = Value;
+    *(uint32_t*)TlbHostAddress(m_TLB_WriteMap[VAddr >> 12], VAddr) = Value;
     return true;
 }
 
@@ -635,8 +636,8 @@ bool CMipsMemoryVM::SD_VAddr(uint32_t VAddr, uint64_t Value)
         return false;
     }
 
-    *(uint32_t*)(m_TLB_WriteMap[VAddr >> 12] + VAddr + 0) = *((uint32_t*)(&Value) + 1);
-    *(uint32_t*)(m_TLB_WriteMap[VAddr >> 12] + VAddr + 4) = *((uint32_t*)(&Value));
+    *(uint32_t*)TlbHostAddress(m_TLB_WriteMap[VAddr >> 12], VAddr + 0) = *((uint32_t*)(&Value) + 1);
+    *(uint32_t*)TlbHostAddress(m_TLB_WriteMap[VAddr >> 12], VAddr + 4) = *((uint32_t*)(&Value));
     return true;
 }
 
@@ -720,7 +721,7 @@ bool CMipsMemoryVM::VAddrToRealAddr(uint32_t VAddr, void * &RealAddress) const
     {
         return false;
     }
-    RealAddress = (uint8_t *)(m_TLB_ReadMap[VAddr >> 12] + VAddr);
+    RealAddress = (uint8_t *)TlbHostAddress(m_TLB_ReadMap[VAddr >> 12], VAddr);
     return true;
 }
 
@@ -731,7 +732,7 @@ bool CMipsMemoryVM::TranslateVaddr(uint32_t VAddr, uint32_t &PAddr) const
     {
         return false;
     }
-    PAddr = (uint32_t)((uint8_t *)(m_TLB_ReadMap[VAddr >> 12] + VAddr) - m_RDRAM);
+    PAddr = (uint32_t)((uint8_t *)TlbHostAddress(m_TLB_ReadMap[VAddr >> 12], VAddr) - m_RDRAM);
     return true;
 }
 
@@ -1118,10 +1119,10 @@ void CMipsMemoryVM::TLB_Mapped(uint32_t VAddr, uint32_t Len, uint32_t PAddr, boo
     for (count = VAddr; count < VEnd; count += 0x1000)
     {
         size_t Index = count >> 12;
-        m_TLB_ReadMap[Index] = ((size_t)m_RDRAM + (count - VAddr + PAddr)) - count;
+        m_TLB_ReadMap[Index] = TlbMapEntry(m_RDRAM + (count - VAddr + PAddr), (uint32_t)count);
         if (!bReadOnly)
         {
-            m_TLB_WriteMap[Index] = ((size_t)m_RDRAM + (count - VAddr + PAddr)) - count;
+            m_TLB_WriteMap[Index] = TlbMapEntry(m_RDRAM + (count - VAddr + PAddr), (uint32_t)count);
         }
     }
 }
