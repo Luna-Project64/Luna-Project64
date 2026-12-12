@@ -1261,6 +1261,10 @@ bool CRomBrowser::RomDirNeedsRefresh(void)
 
 void CRomBrowser::WatchRomDirChanged(CRomBrowser * _this)
 {
+#ifdef DOWS
+    // TODO: This just breaks
+    return;
+#endif
     try
     {
         WriteTrace(TraceUserInterface, TraceDebug, "1");
