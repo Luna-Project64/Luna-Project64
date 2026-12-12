@@ -94,8 +94,12 @@ int main(int argc, const char* argv[]) {
         return 1;
     }
 
+    // Preload a couple libraries - it is pretty much required to have them working
+    LoadLibrary("opengl32.dll");
+    LoadLibrary("dinput.dll");
+    LoadLibrary("xinput.dll");
+
     std::string path = get_bindir(*argv);
-    printf("%s\n", path.c_str());
 
     HMODULE luna = LoadLibraryA((path + "/libluna.so").c_str());
     if (!luna)  {

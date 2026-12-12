@@ -225,7 +225,10 @@ bool CFile::Flush()
     return ::FlushFileBuffers(m_hFile) != 0;
 #else
     fflush((FILE *)m_hFile);
+#if 0
+    // TODO: This is very costly
     fsync(fileno((FILE *)m_hFile));
+#endif
     return true;
 #endif
 }
