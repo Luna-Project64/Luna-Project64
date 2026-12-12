@@ -6,12 +6,14 @@
 #define PJ_DELIMITER_LCHAR L'\\'
 #define PJ_DELIMITER_LSTR L"\\"
 #define DLL_NAME(v) v ".dll"
+#define WSTR_FMT "%s"
 #else
 #define PJ_DELIMITER_CHAR '/'
 #define PJ_DELIMITER_STR "/"
 #define PJ_DELIMITER_LCHAR L'/'
 #define PJ_DELIMITER_LSTR L"/"
 #define DLL_NAME(v) "lib" v ".so"
+#define WSTR_FMT "%ls"
 #endif
 
 #ifndef _WIN32

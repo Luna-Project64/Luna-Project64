@@ -233,7 +233,7 @@ void CDebugTlb::RefreshTLBWindow(void)
 
         if (FastTlb[count].ValidEntry)
         {
-            swprintf(Output, sizeof(Output), L"%s", FastTlb[count].VALID ? L"Yes" : L"No");
+            swprintf(Output, sizeof(Output), L"" WSTR_FMT, FastTlb[count].VALID ? L"Yes" : L"No");
         }
         else
         {
@@ -249,7 +249,7 @@ void CDebugTlb::RefreshTLBWindow(void)
 
         if (FastTlb[count].ValidEntry && FastTlb[count].VALID)
         {
-            swprintf(Output, sizeof(Output), L"%s", FastTlb[count].DIRTY ? L"Yes" : L"No");
+            swprintf(Output, sizeof(Output), L"" WSTR_FMT, FastTlb[count].DIRTY ? L"Yes" : L"No");
         }
         else
         {

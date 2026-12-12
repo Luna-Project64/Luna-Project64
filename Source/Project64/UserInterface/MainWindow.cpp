@@ -216,7 +216,7 @@ void CMainGui::SetWindowCaption(const wchar_t * title)
         static const size_t TITLE_SIZE = 256;
         wchar_t WinTitle[TITLE_SIZE];
 
-        _snwprintf(WinTitle, TITLE_SIZE, L"%s - %s", title, stdstr(g_Settings->LoadStringVal(Setting_ApplicationName)).ToUTF16().c_str());
+        _snwprintf(WinTitle, TITLE_SIZE, L"" WSTR_FMT " - " WSTR_FMT, title, stdstr(g_Settings->LoadStringVal(Setting_ApplicationName)).ToUTF16().c_str());
         WinTitle[TITLE_SIZE - 1] = 0;
         Caption(WinTitle);
     }
@@ -632,7 +632,7 @@ void CMainGui::SetStatusText(int Panel, const wchar_t * Text)
     }
 
     memset(Msg, 0, sizeof(Message[0]));
-    _snwprintf(Msg, sizeof(Message[0]) / sizeof(Message[0][0]), L"%s", Text);
+    _snwprintf(Msg, sizeof(Message[0]) / sizeof(Message[0][0]), L"" WSTR_FMT, Text);
     Msg[(sizeof(Message[0]) / sizeof(Message[0][0])) - 1] = 0;
     if (GetCurrentThreadId() == m_ThreadId)
     {
