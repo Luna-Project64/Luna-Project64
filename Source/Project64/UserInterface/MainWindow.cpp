@@ -483,7 +483,6 @@ WPARAM CMainGui::ProcessAllMessages(void)
         {
             continue;
         }
-        if (m_Menu->ProcessAccelerator(m_hMainWindow, &msg)) { continue; }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
 
