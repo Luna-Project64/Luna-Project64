@@ -96,8 +96,8 @@ int main(int argc, const char* argv[]) {
 
     // Preload a couple libraries - it is pretty much required to have them working
     LoadLibrary("opengl32.dll");
-    LoadLibrary("dinput.dll");
-    LoadLibrary("xinput.dll");
+    // LoadLibrary("dinput.dll");
+    // LoadLibrary("xinput.dll");
 
     std::string path = get_bindir(*argv);
 
