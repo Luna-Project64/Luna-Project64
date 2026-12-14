@@ -37,9 +37,6 @@ const char * const DIR_DOUBLEDELIM = "\\\\";
 const char DIRECTORY_DELIMITER = '\\';
 const char DIRECTORY_DELIMITER2 = '/';
 #else
-#ifdef DOWS
-const char DRIVE_DELIMITER = ':';
-#endif
 const char * const DIR_DOUBLEDELIM = "//";
 const char DIRECTORY_DELIMITER = '/';
 const char DIRECTORY_DELIMITER2 = '\\';
@@ -408,7 +405,7 @@ void CPath::GetComponents(std::string* pDirectory, std::string* pName, std::stri
 
 // Task: Get drive and directory from path
 
-#if defined(_WIN32) || defined(DOWS)
+#if defined(_WIN32)
 void CPath::GetDriveDirectory(std::string& rDriveDirectory) const
 {
     std::string Drive;
@@ -421,6 +418,21 @@ void CPath::GetDriveDirectory(std::string& rDriveDirectory) const
         rDriveDirectory += DRIVE_DELIMITER;
     }
     rDriveDirectory += Directory;
+}
+
+std::string CPath::GetDriveDirectory(void) const
+{
+    std::string rDriveDirectory;
+    GetDriveDirectory(rDriveDirectory);
+    return rDriveDirectory;
+}
+#else
+void CPath::GetDriveDirectory(std::string& rDriveDirectory) const
+{
+    std::string Directory;
+
+    GetComponents(&Directory);
+    rDriveDirectory = Directory;
 }
 
 std::string CPath::GetDriveDirectory(void) const

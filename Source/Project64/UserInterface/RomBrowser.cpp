@@ -449,7 +449,7 @@ void CRomBrowser::MenuSetText(HMENU hMenu, int32_t MenuPos, const wchar_t * Titl
     GetMenuItemInfo(hMenu, MenuPos, TRUE, &MenuInfo);
     wcscpy(String, Title);
     if (wcschr(String, '\t') != nullptr) { *(wcschr(String, '\t')) = '\0'; }
-    if (ShortCut) { swprintf(String, sizeof(String) / sizeof(String[0]), L"%s\t%s", String, stdstr(ShortCut).ToUTF16().c_str()); }
+    if (ShortCut) { swprintf(String, sizeof(String) / sizeof(String[0]), WSTR_FMT L"\t" WSTR_FMT, String, stdstr(ShortCut).ToUTF16().c_str()); }
     SetMenuItemInfo(hMenu, MenuPos, TRUE, &MenuInfo);
 }
 
@@ -1261,6 +1261,10 @@ bool CRomBrowser::RomDirNeedsRefresh(void)
 
 void CRomBrowser::WatchRomDirChanged(CRomBrowser * _this)
 {
+#ifdef DOWS
+    // TODO: This just breaks
+    return;
+#endif
     try
     {
         WriteTrace(TraceUserInterface, TraceDebug, "1");

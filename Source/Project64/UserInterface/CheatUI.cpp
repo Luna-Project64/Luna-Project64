@@ -604,7 +604,7 @@ void CCheatList::MenuSetText(HMENU hMenu, int MenuPos, const wchar_t * Title, co
     GetMenuItemInfo(hMenu, MenuPos, true, &MenuInfo);
     wcscpy(String, Title);
     if (wcschr(String, '\t') != nullptr) { *(wcschr(String, '\t')) = '\0'; }
-    if (ShortCut) { _swprintf(String, L"%s\t%s", String, ShortCut); }
+    if (ShortCut) { _swprintf(String, L"" WSTR_FMT "\t" WSTR_FMT, String, ShortCut); }
     SetMenuItemInfo(hMenu, MenuPos, true, &MenuInfo);
 }
 

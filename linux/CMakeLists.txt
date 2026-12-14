@@ -40,14 +40,14 @@ add_compile_options(
 )
 #add_link_options(-fsanitize=address)
 
-include_directories(SYSTEM dows-release/include dows-release/idl dows-release/include/atl ../Source)
+include_directories(SYSTEM dows-release/include dows-release/idl dows-release/include/atl ../Source ../Source/Project64-core ../RAInterface)
 include_directories(../Source/3rdParty/zlib ../Source/3rdParty ../Source/Project64)
 
 find_package(PNG REQUIRED)
 
 add_compile_definitions(DOWS __WINESRC__ WINE_UNICODE_NATIVE WINE_UNIX_LIB _M_X64 _WCHAR_T_DEFINED _WCTYPE_T_DEFINED _ATL_NO_DOCHOSTUIHANDLER)
 add_compile_definitions(WINVER=0x0600 _WIN32_WINNT=0x0600 _WIN32_IE=0x0600 _RICHEDIT_VER=0x0300)
-add_compile_definitions(X86_FEATURES X86_SSE2 X86_SSSE3 X86_SSE42 HAVE_BUILTIN_CTZ HAVE_ZLIB WITH_GZFILEOP HAVE_ATTRIBUTE_ALIGNED HAVE_WZAES _LARGEFILE64_SOURCE DISTORM_LIGHT)
+add_compile_definitions(X86_FEATURES X86_SSE2 X86_SSSE3 X86_SSE42 HAVE_BUILTIN_CTZ HAVE_ZLIB WITH_GZFILEOP HAVE_ATTRIBUTE_ALIGNED HAVE_WZAES _LARGEFILE64_SOURCE DISTORM_LIGHT RETROACHIEVEMENTS)
 
 # TODO: enable LTO for Release when ready.
 # add_compile_options($<$<CONFIG:Release>:-flto=thin>)
@@ -258,7 +258,7 @@ add_library(luna SHARED
     ../Source/Project64-core/GDBServer.cpp
     ../Source/Project64-core/MemoryState.cpp
     ../Source/Project64-core/Minidump.cpp
-    #../Source/Project64-core/RetroAchievements.cpp
+    ../Source/Project64-core/RetroAchievements.cpp
     ../Source/Project64-core/AppInit.cpp
     ../Source/Project64-core/InputDelayer.cpp
     ../Source/Project64-core/Logging.cpp
@@ -351,6 +351,7 @@ add_library(luna SHARED
     ../Source/Project64-core/Settings/SettingType/SettingsType-UserNoteDatabase.cpp
     ../Source/Project64-core/TCPSocket.cpp
     ../Source/Project64-core/TCPTextServer.cpp
+    ra_interface.cpp
     wine_xdg_portal.c
     string_conv.c
     portal.c

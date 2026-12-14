@@ -98,6 +98,9 @@ LRESULT CDebugScripts::OnCtlColorStatic(UINT /*uMsg*/, WPARAM wParam, LPARAM lPa
 
 DWORD WINAPI CDebugScripts::ScriptDirWatchProc(void* ctx)
 {
+#ifdef DOWS
+    return 0;
+#endif
     CDebugScripts* _this = (CDebugScripts*)ctx;
 
     HANDLE hEvents[2];
