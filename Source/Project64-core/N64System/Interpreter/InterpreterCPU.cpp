@@ -373,6 +373,8 @@ void CInterpreterCPU::ExecuteCPU()
     {
         g_Notify->FatalError(GS(MSG_UNKNOWN_MEM_ACTION));
     }
+    __except_endtry()
+
     WriteTrace(TraceN64System, TraceDebug, "Done");
 }
 
@@ -394,7 +396,7 @@ void CInterpreterCPU::ExecuteOps(int32_t Cycles)
             if (Cycles <= 0)
             {
                 g_SystemTimer->UpdateTimers();
-                return;
+                goto leave; // needed for __TRY on dows
             }
 
             if (g_MMU->LW_VAddr(PROGRAM_COUNTER, Opcode.Hex))
@@ -477,9 +479,11 @@ void CInterpreterCPU::ExecuteOps(int32_t Cycles)
                 R4300iOp::m_NextInstruction = NORMAL;
             }
         }
+leave:;
     }
     __except_catch()
     {
         g_Notify->FatalError(GS(MSG_UNKNOWN_MEM_ACTION));
     }
+    __except_endtry()
 }

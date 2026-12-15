@@ -96,6 +96,7 @@ void CRecompiler::Run()
     {
         g_Notify->DisplayError(MSG_UNKNOWN_MEM_ACTION);
     }
+    __except_endtry()
 
     WriteTrace(TraceRecompiler, TraceDebug, "Done");
 }

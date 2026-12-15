@@ -256,7 +256,7 @@ bool AppInit(CNotification * Notify, const char * BaseDirectory, int argc, char 
         CMipsMemoryVM::ReserveMemory();
 #ifdef _WIN32
         IncreaseThreadPriority();
-#else
+#elif !defined(DOWS)
         if (!CMipsMemoryVM::SetupSegvHandler())
         {
             WriteTrace(TraceAppInit, TraceDebug, "Setup SEGV handler failed");

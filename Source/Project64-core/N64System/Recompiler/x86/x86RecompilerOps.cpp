@@ -10096,6 +10096,7 @@ void CX86RecompilerOps::SetCurrentPC(uint32_t ProgramCounter)
     {
         g_Notify->FatalError(GS(MSG_UNKNOWN_MEM_ACTION));
     }
+    __except_endtry()
 }
 
 uint32_t CX86RecompilerOps::GetCurrentPC(void)
