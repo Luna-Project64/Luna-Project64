@@ -208,6 +208,9 @@ private:
     } AMD64_CONTEXT;
 
     static bool FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& context);
+    static bool LocateAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t *& slot, unsigned & bits, unsigned & shift);
+    static bool ReadAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t & value);
+    static bool WriteAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t value);
 #endif
 #ifdef __arm__
     static void DumpArmExceptionInfo(uint32_t MemAddress, mcontext_t & context);

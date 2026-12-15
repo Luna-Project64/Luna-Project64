@@ -494,6 +494,103 @@ static size_t VectorStoreSize(const _DInst& inst)
     return dst.size ? dst.size / 8 : 32;
 }
 
+bool CMipsMemoryVM::LocateAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t *& slot, unsigned & bits, unsigned & shift)
+{
+    uint64_t * gpr[16] = {
+        context.Rax, context.Rcx, context.Rdx, context.Rbx, context.Rsp, context.Rbp, context.Rsi, context.Rdi,
+        context.R8, context.R9, context.R10, context.R11, context.R12, context.R13, context.R14, context.R15
+    };
+
+    uint8_t number;
+    shift = 0;
+    if (index >= R_RAX && index <= R_R15)
+    {
+        number = index - R_RAX;
+        bits = 64;
+    }
+    else if (index >= R_EAX && index <= R_R15D)
+    {
+        number = index - R_EAX;
+        bits = 32;
+    }
+    else if (index >= R_AX && index <= R_R15W)
+    {
+        number = index - R_AX;
+        bits = 16;
+    }
+    else if (index >= R_AL && index <= R_BL)
+    {
+        number = index - R_AL;
+        bits = 8;
+    }
+    else if (index >= R_AH && index <= R_BH)
+    {
+        number = index - R_AH;
+        bits = 8;
+        shift = 8;
+    }
+    else if (index >= R_R8B && index <= R_R15B)
+    {
+        number = 8 + (index - R_R8B);
+        bits = 8;
+    }
+    else if (index >= R_SPL && index <= R_DIL)
+    {
+        number = 4 + (index - R_SPL);
+        bits = 8;
+    }
+    else
+    {
+        return false;
+    }
+
+    slot = gpr[number];
+    return slot != nullptr;
+}
+
+bool CMipsMemoryVM::ReadAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t & value)
+{
+    uint64_t * slot;
+    unsigned bits, shift;
+    if (!LocateAMD64Register(context, index, slot, bits, shift))
+    {
+        return false;
+    }
+    value = (*slot >> shift) & (bits == 64 ? ~0ULL : ((1ULL << bits) - 1));
+    return true;
+}
+
+bool CMipsMemoryVM::WriteAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t value)
+{
+    uint64_t * slot;
+    unsigned bits, shift;
+    if (!LocateAMD64Register(context, index, slot, bits, shift))
+    {
+        return false;
+    }
+    if (slot == context.Rsp)
+    {
+        return false;
+    }
+
+    switch (bits)
+    {
+    case 64:
+        *slot = value;
+        break;
+    case 32:
+        *slot = (uint32_t)value;
+        break;
+    default:
+        {
+            uint64_t mask = ((1ULL << bits) - 1) << shift;
+            *slot = (*slot & ~mask) | ((value << shift) & mask);
+        }
+        break;
+    }
+    return true;
+}
+
 bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& context)
 {
     WriteTrace(TraceExceptionHandler, TraceVerbose, "MemAddress: %X", MemAddress);
@@ -539,104 +636,158 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         return true;
     }
 
-    bool isLoad;
-    const _Operand* op = NULL;
-    bool signExtended = false;
-    if (I_MOV == inst.opcode || I_MOVZX == inst.opcode)
+    // mov [mem], reg / mov [mem], imm
+    if (I_MOV == inst.opcode
+     && inst.opsNo >= 2
+     && (inst.ops[0].type == O_SMEM || inst.ops[0].type == O_MEM || inst.ops[0].type == O_DISP))
     {
-        signExtended = I_MOVZX == inst.opcode;
-        for (int i = 0; i < 4; i++)
+        uint64_t value;
+        if (inst.ops[1].type == O_REG)
         {
-            const _Operand* curOp = &inst.ops[i];
-            if (curOp->type == O_REG)
+            if (!ReadAMD64Register(context, inst.ops[1].index, value))
             {
-                isLoad = i == 0;
-                op = curOp;
-                break;
+                if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
+                return false;
             }
         }
-
-        if (!op)
+        else if (inst.ops[1].type == O_IMM)
+        {
+            value = inst.imm.qword;
+        }
+        else
         {
             if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
             return false;
         }
-    }
-    else
-    {
-        if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
-        return false;
-    }
 
-    if (op->index > R_R15B)
-    {
-        if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
-        return false;
-    }
-
-    uint32_t reg;
-    switch (op->size)
-    {
-    case 8:
-        if (!g_MMU->LB_NonMemory(MemAddress, &reg, false))
+        uint64_t storeSize = inst.ops[0].size / 8;
+        if (g_Recompiler)
         {
-            if (ShowUnhandledMemory())
+            for (uint64_t page = (MemAddress & ~0xFFFULL); page < MemAddress + storeSize; page += 0x1000)
             {
-                g_Notify->DisplayError(stdstr_f("Failed to load byte\n\nMIPS address: %08X\nX86 address: %08X", MemAddress, (uint8_t*)*context.Rip).c_str());
+                // TODO: maybe drop
+                if (page >= g_MMU->RdramSize())
+                {
+                    break;
+                }
+                g_Recompiler->ClearRecompCode_Phys((uint32_t)page, 0x1000, CRecompiler::Remove_ProtectedMem);
             }
         }
-        break;
-    case 16:
-        if (!g_MMU->LH_NonMemory(MemAddress, &reg, signExtended))
+
+        bool stored;
+        switch (inst.ops[0].size)
         {
-            if (ShowUnhandledMemory())
-            {
-                g_Notify->DisplayError(stdstr_f("Failed to load byte\n\nMIPS address: %08X\nX86 address: %08X", MemAddress, (uint8_t*)*context.Rip).c_str());
-            }
+        case 8:
+            stored = g_MMU->SB_NonMemory((uint32_t)MemAddress, (uint8_t)value);
+            break;
+        case 16:
+            stored = g_MMU->SH_NonMemory((uint32_t)MemAddress, (uint16_t)value);
+            break;
+        case 32:
+            stored = g_MMU->SW_NonMemory((uint32_t)MemAddress, (uint32_t)value);
+            break;
+        case 64:
+            stored = g_MMU->SW_NonMemory((uint32_t)MemAddress     , (uint32_t)value)
+                  && g_MMU->SW_NonMemory((uint32_t)MemAddress + 4, (uint32_t)(value >> 32));
+            break;
+        default:
+            if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
+            return false;
         }
-        break;
-    case 32:
-        if (!g_MMU->LW_NonMemory(MemAddress, &reg))
+
+        if (!stored && ShowUnhandledMemory())
         {
-            if (ShowUnhandledMemory())
-            {
-                g_Notify->DisplayError(stdstr_f("Failed to load byte\n\nMIPS address: %08X\nX86 address: %08X", MemAddress, (uint8_t*)*context.Rip).c_str());
-            }
+            g_Notify->DisplayError(stdstr_f("Failed to store\n\nMIPS address: %08X\nX86 address: %08X", (uint32_t)MemAddress, (uint8_t*)*context.Rip).c_str());
         }
-        break;
-    default:
-        if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
-        return false;
+
+        *context.Rip = *context.Rip + inst.size;
+        return true;
     }
 
-    switch (op->index % 16)
+    // [rep] movs / stos, remediate by undropping page
+    if ((I_MOVS == inst.opcode || I_STOS == inst.opcode) && inst.opsNo >= 1 &&
+        inst.ops[0].type == O_SMEM && inst.ops[0].index == R_RDI)
     {
-    case R_RAX: *context.Rax = reg; break;
-    case R_RCX: *context.Rcx = reg; break;
-    case R_RDX: *context.Rdx = reg; break;
-    case R_RBX: *context.Rbx = reg; break;
-    case R_RSP:
-        if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
-        return false;
-    case R_RBP: *context.Rbp = reg; break;
-    case R_RSI: *context.Rsi = reg; break;
-    case R_RDI: *context.Rdi = reg; break;
-    case R_R8:  *context.R8  = reg; break;
-    case R_R9:  *context.R9  = reg; break;
-    case R_R10: *context.R10 = reg; break;
-    case R_R11: *context.R11 = reg; break;
-    case R_R12: *context.R12 = reg; break;
-    case R_R13: *context.R13 = reg; break;
-    case R_R14: *context.R14 = reg; break;
-    case R_R15: *context.R15 = reg; break;
+        uint64_t elementSize = inst.ops[0].size / 8;
+        uint64_t count = (inst.flags & (FLAG_REP | FLAG_REPNZ)) ? *context.Rcx : 1;
+        uint64_t start = *context.Rdi - (uint64_t)g_MMU->m_RDRAM;
+        uint64_t rdramSize = g_MMU->RdramSize();
 
-    default:
-        if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
-        return false;
+        if (g_Recompiler == nullptr || elementSize == 0 || count > rdramSize || start >= rdramSize || start + count * elementSize > rdramSize)
+        {
+            if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
+            return false;
+        }
+
+        for (uint64_t page = (start & ~0xFFFULL); page < start + count * elementSize; page += 0x1000)
+        {
+            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, 0x1000, CRecompiler::Remove_ProtectedMem);
+        }
+        return true;
     }
 
-    *context.Rip = *context.Rip + inst.size;
-    return true;
+    // mov reg, [mem] / movzx reg, [mem] / movsx reg, [mem] / movsxd reg, [mem]
+    bool signExtended = I_MOVSX == inst.opcode || I_MOVSXD == inst.opcode;
+    if ((I_MOV == inst.opcode || I_MOVZX == inst.opcode || signExtended)
+     && inst.opsNo >= 2 && inst.ops[0].type == O_REG
+     && (inst.ops[1].type == O_SMEM || inst.ops[1].type == O_MEM || inst.ops[1].type == O_DISP))
+    {
+        // The access width is the one of the memory operand, which differs from the register for movzx/movsx
+        uint32_t reg = 0, regHigh = 0;
+        bool loaded;
+        switch (inst.ops[1].size)
+        {
+        case 8:
+            loaded = g_MMU->LB_NonMemory((uint32_t)MemAddress, &reg, signExtended);
+            break;
+        case 16:
+            loaded = g_MMU->LH_NonMemory((uint32_t)MemAddress, &reg, signExtended);
+            break;
+        case 32:
+            loaded = g_MMU->LW_NonMemory((uint32_t)MemAddress, &reg);
+            break;
+        case 64:
+            loaded = g_MMU->LW_NonMemory((uint32_t)MemAddress, &reg)
+                  && g_MMU->LW_NonMemory((uint32_t)MemAddress + 4, &regHigh);
+            break;
+        default:
+            if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
+            return false;
+        }
+
+        if (!loaded && ShowUnhandledMemory())
+        {
+            g_Notify->DisplayError(stdstr_f("Failed to load\n\nMIPS address: %08X\nX86 address: %08X", (uint32_t)MemAddress, (uint8_t*)*context.Rip).c_str());
+        }
+
+        uint64_t value = reg;
+        if (inst.ops[1].size == 64)
+        {
+            value |= (uint64_t)regHigh << 32;
+        }
+        else if (signExtended)
+        {
+            // The helpers sign extend to 32 bits, a 64-bit destination needs the rest
+            switch (inst.ops[1].size)
+            {
+            case 8:  value = (uint64_t)(int64_t)(int8_t)reg; break;
+            case 16: value = (uint64_t)(int64_t)(int16_t)reg; break;
+            case 32: value = (uint64_t)(int64_t)(int32_t)reg; break;
+            }
+        }
+
+        if (!WriteAMD64Register(context, inst.ops[0].index, value))
+        {
+            if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
+            return false;
+        }
+
+        *context.Rip = *context.Rip + inst.size;
+        return true;
+    }
+
+    if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
+    return false;
 }
 #endif
 
