@@ -455,6 +455,45 @@ bool CMipsMemoryVM::FilterX86Exception(uint32_t MemAddress, X86_CONTEXT & contex
 #include <3rdParty/distorm/distorm.h>
 #include <3rdParty/distorm/mnemonics.h>
 
+static size_t VectorStoreSize(const _DInst& inst)
+{
+    switch (inst.opcode)
+    {
+    case I_MOVAPS: case I_MOVAPD: case I_MOVUPS: case I_MOVUPD:
+    case I_MOVDQA: case I_MOVDQU: case I_MOVNTDQ: case I_MOVNTPS: case I_MOVNTPD:
+    case I_MOVSS: case I_MOVSD: case I_MOVLPS: case I_MOVLPD: case I_MOVHPS: case I_MOVHPD:
+    case I_MOVQ: case I_MOVD: case I_MOVNTQ: case I_MOVNTI:
+    case I_VMOVAPS: case I_VMOVAPD: case I_VMOVUPS: case I_VMOVUPD:
+    case I_VMOVDQA: case I_VMOVDQU: case I_VMOVNTDQ: case I_VMOVNTPS: case I_VMOVNTPD:
+    case I_VMOVSS: case I_VMOVSD: case I_VMOVLPS: case I_VMOVLPD: case I_VMOVHPS: case I_VMOVHPD:
+    case I_VMOVQ: case I_VMOVD:
+    case I_VMASKMOVPS: case I_VMASKMOVPD: case I_VMASKMOVDQU: case I_MASKMOVDQU: case I_MASKMOVQ:
+    case I_PEXTRB: case I_PEXTRW: case I_PEXTRD: case I_PEXTRQ:
+    case I_VPEXTRB: case I_VPEXTRW: case I_VPEXTRD: case I_VPEXTRQ:
+    case I_EXTRACTPS: case I_VEXTRACTPS: case I_VEXTRACTF128:
+    case I_STMXCSR: case I_VSTMXCSR:
+        break;
+    default:
+        return 0;
+    }
+
+    if (inst.opcode == I_MASKMOVDQU || inst.opcode == I_VMASKMOVDQU)
+    {
+        return 16;
+    }
+    if (inst.opcode == I_MASKMOVQ)
+    {
+        return 8;
+    }
+
+    const _Operand& dst = inst.ops[0];
+    if (dst.type != O_SMEM && dst.type != O_MEM && dst.type != O_DISP)
+    {
+        return 0;
+    }
+    return dst.size ? dst.size / 8 : 32;
+}
+
 bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& context)
 {
     WriteTrace(TraceExceptionHandler, TraceVerbose, "MemAddress: %X", MemAddress);
@@ -489,6 +528,15 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
     {
         if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
         return false;
+    }
+
+    if (size_t storeSize = VectorStoreSize(inst))
+    {
+        for (uint64_t page = (MemAddress & ~0xFFFULL); page < MemAddress + storeSize; page += 0x1000)
+        {
+            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, 0x1000, CRecompiler::Remove_ProtectedMem);
+        }
+        return true;
     }
 
     bool isLoad;
@@ -1071,6 +1119,29 @@ void CMipsMemoryVM::segv_handler(int signal, siginfo_t *siginfo, void *sigcontex
 }
 
 #else
+#if notyet
+template <typename Context>
+static void FillAMD64VectorContext(Context & context, PCONTEXT record)
+{
+    for (int i = 0; i < 16; i++)
+    {
+        context.Xmm[i] = (uint8_t *)&record->FltSave.XmmRegisters[i];
+        context.YmmHigh[i] = nullptr;
+    }
+
+    DWORD featureLength = 0;
+    uint8_t * avx = (uint8_t *)LocateXStateFeature(record, XSTATE_AVX, &featureLength);
+    if (avx == nullptr || featureLength < 16 * 16)
+    {
+        return;
+    }
+    for (int i = 0; i < 16; i++)
+    {
+        context.YmmHigh[i] = avx + i * 16;
+    }
+}
+#endif
+
 int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPointer)
 {
 #if (defined(_M_IX86) || defined(_M_X64)) && defined(_WIN32)
@@ -1106,7 +1177,9 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     context.R13 = (uint64_t*)&lpEP->ContextRecord->R13;
     context.R14 = (uint64_t*)&lpEP->ContextRecord->R14;
     context.R15 = (uint64_t*)&lpEP->ContextRecord->R15;
-
+#if notyet
+    FillAMD64VectorContext(context, lpEP->ContextRecord);
+#endif
     if (FilterAMD64Exception(MemAddress, context))
 #else
     X86_CONTEXT context;
@@ -1180,7 +1253,9 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         context.R13 = (uint64_t*)&lpEP->ContextRecord->R13;
         context.R14 = (uint64_t*)&lpEP->ContextRecord->R14;
         context.R15 = (uint64_t*)&lpEP->ContextRecord->R15;
-
+#if notyet
+        FillAMD64VectorContext(context, lpEP->ContextRecord);
+#endif
         filtered = FilterAMD64Exception(MemAddress, context);
     }
 
