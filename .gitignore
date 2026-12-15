@@ -1,6 +1,5 @@
 .vscode
 linux/build
-linux/dows-release
 
 *.aps
 *.ncb

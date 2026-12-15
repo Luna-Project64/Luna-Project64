@@ -395,7 +395,7 @@ target_link_libraries(luna PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 target_link_libraries(luna PRIVATE PkgConfig::DBUS)
 target_link_options(luna PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/luna.sym")
 
-target_link_directories(Project64 PRIVATE ${CMAKE_SOURCE_DIR}/dows-release/lib ${CMAKE_SOURCE_DIR}/sdl-release)
+target_link_directories(Project64 PRIVATE ${CMAKE_SOURCE_DIR}/dows-release/lib)
 target_link_directories(luna PRIVATE ${CMAKE_SOURCE_DIR}/dows-release)
 
 target_include_directories(luna PRIVATE ${CMAKE_SOURCE_DIR}/../Source)
