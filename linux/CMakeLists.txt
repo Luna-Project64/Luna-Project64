@@ -216,6 +216,7 @@ add_library(luna SHARED
     ../Source/Project64/UserInterface/Debugger/MemoryScanner.cpp
     ../Source/Project64/UserInterface/Debugger/ScriptHook.cpp
     ../Source/Project64/UserInterface/Debugger/ScriptInstance.cpp
+    ../Source/Project64/UserInterface/Debugger/ScriptInstanceIo_posix.cpp
     ../Source/Project64/UserInterface/Debugger/ScriptSystem.cpp
     ../Source/Project64/UserInterface/Debugger/Symbols.cpp
     ../Source/Project64/UserInterface/DiscordRPC.cpp

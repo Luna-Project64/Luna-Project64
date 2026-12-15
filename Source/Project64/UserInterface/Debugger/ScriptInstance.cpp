@@ -8,28 +8,7 @@
 #include "Breakpoints.h"
 
 #ifdef DOWS
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-
-#define SOCKET int
-#define SOCKADDR sockaddr
-#define SOCKADDR_IN sockaddr_in
-#define closesocket close
-#define WSASocket(af, type, protocol, lpProtocolInfo, g, dwFlags) socket((af), (type), (protocol))
-#define WSA_FLAG_OVERLAPPED 0
-
-#define _unlink unlink
-#define _fileno fileno
-#endif
-
-static BOOL ConnectEx(SOCKET s, const SOCKADDR* name, int namelen, PVOID lpSendBuffer,
-    DWORD dwSendDataLength, LPDWORD lpdwBytesSent, LPOVERLAPPED lpOverlapped);
-#ifdef DOWS
-static BOOL AcceptEx(SOCKET sListenSocket, SOCKET sAcceptSocket, PVOID lpOutputBuffer,
-    DWORD dwReceiveDataLength, DWORD dwLocalAddressLength, DWORD dwRemoteAddressLength,
-    LPDWORD lpdwBytesReceived, LPOVERLAPPED lpOverlapped);
+#include "ScriptInstancePosix.h"
 #endif
 
 vector<CScriptInstance*> CScriptInstance::Cache;
@@ -69,14 +48,8 @@ CScriptInstance::CScriptInstance(CDebuggerUI* debugger)
     m_Ctx = duk_create_heap_default();
     m_ScriptSystem = m_Debugger->ScriptSystem();
     m_NextListenerId = 0;
-    m_hIOCompletionPort = CreateIoCompletionPort(INVALID_HANDLE_VALUE, nullptr, 0, 0);
+    IoInit();
     CacheInstance(this);
-    m_hKernel = LoadLibraryA("Kernel32.dll");
-    m_CancelIoEx = nullptr;
-    if (m_hKernel != nullptr)
-    {
-        m_CancelIoEx = (Dynamic_CancelIoEx)GetProcAddress(m_hKernel, "CancelIoEx");
-    }
 }
 
 CScriptInstance::~CScriptInstance()
@@ -86,11 +59,7 @@ CScriptInstance::~CScriptInstance()
 
     TerminateThread(m_hThread, 0);
     CloseHandle(m_hThread);
-    m_CancelIoEx = nullptr;
-    if (m_hKernel != nullptr)
-    {
-        FreeLibrary(m_hKernel);
-    }
+    IoShutdown();
 }
 
 void CScriptInstance::Start(char* path)
@@ -227,100 +196,11 @@ void CScriptInstance::StartEventLoop()
     ForceStop();
 }
 
-CScriptInstance::EVENT_STATUS
-CScriptInstance::WaitForEvent(IOLISTENER** lpListener)
-{
-    DWORD nBytesTransferred;
-    ULONG_PTR completionKey;
-    OVERLAPPED* lpUsedOverlap;
-
-    BOOL status = GetQueuedCompletionStatus(
-        m_hIOCompletionPort,
-        &nBytesTransferred,
-        &completionKey,
-        &lpUsedOverlap,
-        INFINITE
-    );
-
-    if (!status)
-    {
-        *lpListener = nullptr;
-        DWORD errorCode = GetLastError();
-        if (errorCode == STATUS_USER_APC)
-        {
-            return EVENT_STATUS_INTERRUPTED;
-        }
-        return EVENT_STATUS_ERROR;
-    }
-
-    *lpListener = (IOLISTENER*)lpUsedOverlap;
-
-    (*lpListener)->dataLen = nBytesTransferred;
-
-    return EVENT_STATUS_OK;
-}
-
 bool CScriptInstance::HaveEvents()
 {
     return
         (m_Listeners.size() > 0) ||
         m_ScriptSystem->HasCallbacksForInstance(this);
-}
-
-void CScriptInstance::AddAsyncFile(HANDLE fd, bool bSocket)
-{
-    IOFD iofd;
-    iofd.fd = fd;
-    iofd.iocp = CreateIoCompletionPort(fd, m_hIOCompletionPort, (ULONG_PTR)fd, 0);
-    iofd.bSocket = bSocket;
-    m_AsyncFiles.push_back(iofd);
-}
-
-void CScriptInstance::CloseAsyncFile(HANDLE fd)
-{
-    // Causes EVT_READ with length 0
-    // Not safe to remove listeners until then
-
-    for (uint32_t i = 0; i < m_AsyncFiles.size(); i++)
-    {
-        IOFD iofd = m_AsyncFiles[i];
-        if (iofd.fd != fd)
-        {
-            continue;
-        }
-
-        // Close file handle
-        if (iofd.bSocket)
-        {
-            closesocket((SOCKET)iofd.fd);
-        }
-        else
-        {
-            CloseHandle(iofd.fd);
-        }
-        break;
-    }
-}
-
-void CScriptInstance::CloseAllAsyncFiles()
-{
-    // Causes EVT_READ with length 0
-    // Not safe to remove listeners until then
-
-    for (uint32_t i = 0; i < m_AsyncFiles.size(); i++)
-    {
-        IOFD iofd = m_AsyncFiles[i];
-
-        // Close file handle
-        if (iofd.bSocket)
-        {
-            closesocket((SOCKET)iofd.fd);
-        }
-        else
-        {
-            CloseHandle(iofd.fd);
-        }
-    }
 }
 
 void CScriptInstance::RemoveAsyncFile(HANDLE fd)
@@ -334,17 +214,11 @@ void CScriptInstance::RemoveAsyncFile(HANDLE fd)
             continue;
         }
 
+        IoReleaseAsyncFile(iofd);
         m_AsyncFiles.erase(m_AsyncFiles.begin() + i);
         RemoveListenersByFd(fd);
         break;
     }
-}
-
-HANDLE CScriptInstance::CreateSocket()
-{
-    HANDLE fd = (HANDLE)WSASocket(AF_INET, SOCK_STREAM, 0, nullptr, 0, WSA_FLAG_OVERLAPPED);
-    AddAsyncFile(fd, true);
-    return fd;
 }
 
 CScriptInstance::IOLISTENER*
@@ -374,19 +248,7 @@ void CScriptInstance::RemoveListenerByIndex(UINT index)
         free(lpListener->data);
     }
 
-    // Original call to CancelIoEx:
-    //CancelIoEx(lpListener->fd, (LPOVERLAPPED)lpListener);
-    if (m_CancelIoEx != nullptr)
-    {
-        m_CancelIoEx(lpListener->fd, (LPOVERLAPPED)lpListener);
-    }
-    else
-    {
-		// TODO: Remove/fix?
-        // This isn't a good replacement and the script aspects of the debugger shouldn't
-        // be used in Windows XP
-        CancelIo(lpListener->fd);
-    }
+    IoCancelListener(lpListener);
 
     free(lpListener);
 
@@ -644,7 +506,7 @@ duk_ret_t CScriptInstance::js_ioSockConnect(duk_context* ctx)
     ::bind((SOCKET)fd, (SOCKADDR*)&clientAddr, sizeof(SOCKADDR));
 
     IOLISTENER* lpListener = _this->AddListener(fd, EVENT_CONNECT, callback);
-    ConnectEx((SOCKET)fd, (SOCKADDR*)&serverAddr, sizeof(SOCKADDR), nullptr, 0, nullptr, (LPOVERLAPPED)lpListener);
+    _this->IoIssueConnect(lpListener, &serverAddr, sizeof(serverAddr));
 
     duk_pop_n(ctx, 4);
     return 1;
@@ -704,19 +566,7 @@ duk_ret_t CScriptInstance::js_ioSockAccept(duk_context* ctx)
 
     IOLISTENER* lpListener = _this->AddListener(fd, EVENT_ACCEPT, jsCallback, data, 0);
 
-    lpListener->childFd = _this->CreateSocket();
-    static DWORD unused;
-
-    int ok = AcceptEx(
-        (SOCKET)fd,
-        (SOCKET)lpListener->childFd,
-        lpListener->data, // Local and remote SOCKADDR
-        0,
-        sizeof(SOCKADDR_IN) + 16,
-        sizeof(SOCKADDR_IN) + 16,
-        nullptr,
-        (LPOVERLAPPED)lpListener
-    );
+    bool ok = _this->IoIssueAccept(lpListener);
 
     duk_pop_n(ctx, 2);
 
@@ -742,12 +592,7 @@ duk_ret_t CScriptInstance::js_ioRead(duk_context* ctx)
     void* data = malloc(bufferSize); // Freed after event is fired
 
     IOLISTENER* lpListener = _this->AddListener(fd, EVENT_READ, jsCallback, data, bufferSize);
-    BOOL status = ReadFile(fd, lpListener->data, lpListener->dataLen, nullptr, (LPOVERLAPPED)lpListener);
-
-    if (status == false && GetLastError() != ERROR_IO_PENDING)
-    {
-        MessageBox(nullptr, L"readex error", L"", MB_OK);
-    }
+    _this->IoIssueRead(lpListener);
 
     duk_pop_n(ctx, 3);
     return 1;
@@ -767,7 +612,7 @@ duk_ret_t CScriptInstance::js_ioWrite(duk_context* ctx)
     data[dataLen] = '\0';
 
     IOLISTENER* lpListener = _this->AddListener(fd, EVENT_WRITE, jsCallback, data, dataLen);
-    WriteFile(fd, lpListener->data, lpListener->dataLen, nullptr, (LPOVERLAPPED)lpListener);
+    _this->IoIssueWrite(lpListener);
 
     duk_pop_n(ctx, 3);
     return 1;
@@ -1972,74 +1817,3 @@ duk_ret_t CScriptInstance::js_FSReadDir(duk_context* ctx)
     FindClose(hFind);
     return 1;
 }
-
-static BOOL ConnectEx(SOCKET s, const SOCKADDR* name, int namelen, PVOID lpSendBuffer,
-    DWORD dwSendDataLength, LPDWORD lpdwBytesSent, LPOVERLAPPED lpOverlapped)
-{
-#ifdef DOWS
-    (void)lpSendBuffer;
-    (void)dwSendDataLength;
-    (void)lpdwBytesSent;
-    (void)lpOverlapped;
-    return connect(s, name, namelen) == 0;
-#else
-    LPFN_CONNECTEX ConnectExPtr = nullptr;
-    DWORD nBytes;
-    GUID guid = WSAID_CONNECTEX;
-    int fetched = WSAIoctl(
-        s,
-        SIO_GET_EXTENSION_FUNCTION_POINTER,
-        (void*)&guid,
-        sizeof(GUID),
-        &ConnectExPtr,
-        sizeof(LPFN_CONNECTEX),
-        &nBytes,
-        nullptr,
-        nullptr
-    );
-
-    if (fetched == 0 && ConnectExPtr != nullptr)
-    {
-        ConnectExPtr(s, name, namelen, lpSendBuffer, dwSendDataLength, lpdwBytesSent, lpOverlapped);
-    }
-
-    return false;
-#endif
-}
-
-#ifdef DOWS
-static BOOL AcceptEx(SOCKET sListenSocket, SOCKET sAcceptSocket, PVOID lpOutputBuffer,
-    DWORD dwReceiveDataLength, DWORD dwLocalAddressLength, DWORD dwRemoteAddressLength,
-    LPDWORD lpdwBytesReceived, LPOVERLAPPED lpOverlapped)
-{
-    (void)lpOutputBuffer;
-    (void)dwReceiveDataLength;
-    (void)dwLocalAddressLength;
-    (void)dwRemoteAddressLength;
-    (void)lpOverlapped;
-
-    SOCKADDR_IN addr;
-    socklen_t addrLen = sizeof(addr);
-    int acceptedFd = accept(sListenSocket, (SOCKADDR*)&addr, &addrLen);
-    if (acceptedFd < 0)
-    {
-        return false;
-    }
-
-    if (acceptedFd != sAcceptSocket)
-    {
-        if (dup2(acceptedFd, sAcceptSocket) < 0)
-        {
-            close(acceptedFd);
-            return false;
-        }
-        close(acceptedFd);
-    }
-
-    if (lpdwBytesReceived != nullptr)
-    {
-        *lpdwBytesReceived = 0;
-    }
-    return true;
-}
-#endif
