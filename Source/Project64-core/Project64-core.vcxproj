@@ -340,6 +340,7 @@
     <ClInclude Include="Plugins\GFXPlugin.h" />
     <ClInclude Include="Plugins\Plugin.h" />
     <ClInclude Include="Plugins\PluginBase.h" />
+    <ClInclude Include="Plugins\LunaWinEscapeApi.h" />
     <ClInclude Include="Plugins\RSPPlugin.h" />
     <ClInclude Include="RomList\RomList.h" />
     <ClInclude Include="Settings.h" />

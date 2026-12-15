@@ -1,10 +1,55 @@
 #include "stdafx.h"
 #include <Project64-core/Plugins/PluginBase.h>
+#include <Project64-core/Plugins/LunaWinEscapeApi.h>
 #include <Common/path.h>
+#include <Common/WinEscape.h>
+#include <string>
+#include <vector>
+
+namespace
+{
+    std::vector<WinEscape::Utf8::Filter> ToFilters(const LunaWinEscapeFilter* filters, int32_t count)
+    {
+        std::vector<WinEscape::Utf8::Filter> result;
+        for (int32_t i = 0; filters && i < count; i++)
+        {
+            result.push_back({ filters[i].name, filters[i].extensions });
+        }
+        return result;
+    }
+
+    size_t CopyResult(const std::string& value, char* out, size_t outSize)
+    {
+        if (!value.empty() && out && value.size() < outSize)
+        {
+            memcpy(out, value.c_str(), value.size() + 1);
+        }
+        return value.size();
+    }
+
+    const LunaWinEscapeApi g_WinEscapeApi =
+    {
+        sizeof(LunaWinEscapeApi),
+        [](const char* path) { WinEscape::Utf8::OpenNativeFor(path); },
+        [](void* hwnd, int32_t mustExist, const LunaWinEscapeFilter* filters, int32_t count, const char* initialDir, char* out, size_t outSize) -> size_t
+        {
+            return CopyResult(WinEscape::Utf8::OpenFileDialog(hwnd, mustExist != 0, ToFilters(filters, count), initialDir), out, outSize);
+        },
+        [](void* hwnd, const LunaWinEscapeFilter* filters, int32_t count, const char* defaultName, const char* initialDir, char* out, size_t outSize) -> size_t
+        {
+            return CopyResult(WinEscape::Utf8::SaveFileDialog(hwnd, ToFilters(filters, count), defaultName, initialDir), out, outSize);
+        },
+        [](void* hwnd, const wchar_t* title, const char* initialDir, char* out, size_t outSize) -> size_t
+        {
+            return CopyResult(WinEscape::Utf8::ChooseDirectory(hwnd, title, initialDir), out, outSize);
+        },
+    };
+}
 
 CPlugin::CPlugin() :
 DllAbout(nullptr),
 DllConfig(nullptr),
+LunaRegisterWinEscapeApi(nullptr),
 CloseDLL(nullptr),
 RomOpen(nullptr),
 RomClosed(nullptr),
@@ -62,6 +107,7 @@ bool CPlugin::Load(const char * FileName)
     LoadFunction(DllAbout);
     LoadFunction(LunaLoadConfig);
 	if (!LunaLoadConfig) LunaLoadConfig = [](auto...) { return false; };
+    LoadFunction(LunaRegisterWinEscapeApi);
     LoadFunction(LunaSaveConfig);
 	if (!LunaSaveConfig) LunaSaveConfig = [](auto...) { return false; };
 
@@ -139,6 +185,11 @@ bool CPlugin::Load(const char * FileName)
         return false;
     }
     WriteTrace(PluginTraceType(), TraceDebug, "Functions loaded");
+
+    if (LunaRegisterWinEscapeApi)
+    {
+        LunaRegisterWinEscapeApi(&g_WinEscapeApi);
+    }
 
     if (PluginOpened)
     {

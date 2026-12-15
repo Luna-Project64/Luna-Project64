@@ -28,6 +28,7 @@ public:
     void(CALL *DllConfig) (void * hParent);
     bool(CALL* LunaLoadConfig)(const char* name, void* out);
     bool(CALL* LunaSaveConfig)(const char* name, const void* in);
+    void(CALL* LunaRegisterWinEscapeApi)(const struct LunaWinEscapeApi* api);
 
     static bool ValidPluginVersion(PLUGIN_INFO & PluginInfo);
 
