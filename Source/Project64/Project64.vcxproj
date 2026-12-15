@@ -207,6 +207,8 @@
     <ClCompile Include="UserInterface\Debugger\MemoryScanner.cpp" />
     <ClCompile Include="UserInterface\Debugger\ScriptHook.cpp" />
     <ClCompile Include="UserInterface\Debugger\ScriptInstance.cpp" />
+    <ClCompile Include="UserInterface\Debugger\ScriptInstanceIo_win32.cpp" />
+    <ClCompile Include="UserInterface\Debugger\ScriptInstanceIo_posix.cpp" />
     <ClCompile Include="UserInterface\Debugger\ScriptSystem.cpp" />
     <ClCompile Include="UserInterface\Debugger\Symbols.cpp" />
     <ClCompile Include="UserInterface\DiscordRPC.cpp" />
@@ -296,6 +298,7 @@
     <ClInclude Include="UserInterface\Debugger\OpInfo.h" />
     <ClInclude Include="UserInterface\Debugger\ScriptHook.h" />
     <ClInclude Include="UserInterface\Debugger\ScriptInstance.h" />
+    <ClInclude Include="UserInterface\Debugger\ScriptInstancePosix.h" />
     <ClInclude Include="UserInterface\Debugger\ScriptSystem.h" />
     <ClInclude Include="UserInterface\Debugger\Symbols.h" />
     <ClInclude Include="UserInterface\EnhancementUI.h" />

@@ -2082,6 +2082,7 @@ void CMipsMemoryVM::Write32DPCommandRegisters(void)
                     {
                         g_Notify->BreakPoint(__FILE__, __LINE__);
                     }
+                    __except_endtry()
                 }
             }
         }

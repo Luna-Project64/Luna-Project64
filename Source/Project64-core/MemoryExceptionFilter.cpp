@@ -984,7 +984,7 @@ bool CMipsMemoryVM::FilterArmException(uint32_t MemAddress, mcontext_t & context
 }
 #endif
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(DOWS)
 bool CMipsMemoryVM::SetupSegvHandler(void)
 {
     struct sigaction sig_act;
@@ -1127,8 +1127,72 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         return EXCEPTION_CONTINUE_EXECUTION;
     }
     return EXCEPTION_EXECUTE_HANDLER;
-#else
+#elif defined(DOWS)
+    if (dwExptCode != EXCEPTION_ACCESS_VIOLATION || g_MMU == nullptr)
+    {
+        if (HaveDebugger())
+        {
+            g_Notify->BreakPoint(__FILE__, __LINE__);
+        }
+    }
+
+    // Convert the pointer since we are not having win32 structures in headers
+    LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
+    uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+
+    bool filtered;
+    if (lpEP->ContextRecord->SegCs == 0x23)
+    {
+        X86_CONTEXT context;
+        context.Edi = (uint32_t*)&lpEP->ContextRecord->Rdi;
+        context.Esi = (uint32_t*)&lpEP->ContextRecord->Rsi;
+        context.Ebx = (uint32_t*)&lpEP->ContextRecord->Rbx;
+        context.Edx = (uint32_t*)&lpEP->ContextRecord->Rdx;
+        context.Ecx = (uint32_t*)&lpEP->ContextRecord->Rcx;
+        context.Eax = (uint32_t*)&lpEP->ContextRecord->Rax;
+        context.Eip = (uint32_t*)&lpEP->ContextRecord->Rip;
+        context.Esp = (uint32_t*)&lpEP->ContextRecord->Rsp;
+        context.Ebp = (uint32_t*)&lpEP->ContextRecord->Rbp;
+
+        filtered = FilterX86Exception(MemAddress, context);
+    }
+    else
+    {
+        LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
+        uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+
+        AMD64_CONTEXT context;
+        context.Rdi = (uint64_t*)&lpEP->ContextRecord->Rdi;
+        context.Rsi = (uint64_t*)&lpEP->ContextRecord->Rsi;
+        context.Rbx = (uint64_t*)&lpEP->ContextRecord->Rbx;
+        context.Rdx = (uint64_t*)&lpEP->ContextRecord->Rdx;
+        context.Rcx = (uint64_t*)&lpEP->ContextRecord->Rcx;
+        context.Rax = (uint64_t*)&lpEP->ContextRecord->Rax;
+        context.Rip = (uint64_t*)&lpEP->ContextRecord->Rip;
+        context.Rsp = (uint64_t*)&lpEP->ContextRecord->Rsp;
+        context.Rbp = (uint64_t*)&lpEP->ContextRecord->Rbp;
+
+        context.R8 = (uint64_t*)&lpEP->ContextRecord->R8;
+        context.R9 = (uint64_t*)&lpEP->ContextRecord->R9;
+        context.R10 = (uint64_t*)&lpEP->ContextRecord->R10;
+        context.R11 = (uint64_t*)&lpEP->ContextRecord->R11;
+        context.R12 = (uint64_t*)&lpEP->ContextRecord->R12;
+        context.R13 = (uint64_t*)&lpEP->ContextRecord->R13;
+        context.R14 = (uint64_t*)&lpEP->ContextRecord->R14;
+        context.R15 = (uint64_t*)&lpEP->ContextRecord->R15;
+
+        filtered = FilterAMD64Exception(MemAddress, context);
+    }
+
+    if (filtered)
+    {
+        WriteTrace(TraceExceptionHandler, TraceNotice, "Success!");
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+
     return EXCEPTION_EXECUTE_HANDLER;
+#else
+#error unsupported platform
 #endif
 }
 #endif

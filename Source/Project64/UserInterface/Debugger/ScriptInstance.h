@@ -47,6 +47,7 @@ class CScriptInstance
         HANDLE fd;
         HANDLE iocp;
         bool bSocket;
+        bool closing; // DOWS: close requested, fd is released once its listeners are completed
     } IOFD;
 
     typedef enum {
@@ -62,7 +63,9 @@ class CScriptInstance
         int fd;
     } FILE_FD;
 
+#ifndef DOWS
     typedef BOOL(__stdcall *Dynamic_CancelIoEx)(HANDLE, LPOVERLAPPED);
+#endif
 public:
 
     CScriptInstance(CDebuggerUI* debugger);
@@ -83,7 +86,6 @@ private:
     char*               m_TempPath;
 
     HANDLE              m_hThread;
-    HANDLE              m_hIOCompletionPort;
     CriticalSection     m_CS;
 
     vector<IOFD>        m_AsyncFiles;
@@ -110,6 +112,15 @@ private:
 
     void QueueAPC(PAPCFUNC userProc, ULONG_PTR param = 0);
 
+    void IoInit();
+    void IoShutdown();
+    void IoCancelListener(IOLISTENER* lpListener);
+    void IoReleaseAsyncFile(const IOFD& iofd);
+    bool IoIssueConnect(IOLISTENER* lpListener, const void* addr, int addrLen);
+    bool IoIssueAccept(IOLISTENER* lpListener);
+    bool IoIssueRead(IOLISTENER* lpListener);
+    bool IoIssueWrite(IOLISTENER* lpListener);
+
     void AddAsyncFile(HANDLE fd, bool bSocket = false);
     void CloseAsyncFile(HANDLE fd);
     void CloseAllAsyncFiles();
@@ -131,10 +142,18 @@ private:
 
     const char* EvalFile(const char* jsPath);
 
+#ifdef DOWS
+    int                 m_WakeFd[2]; // Interrupts poll() when a close is requested from another thread
+    void WakeEventLoop();
+    bool HasListeners(HANDLE fd);
+    void CloseAsyncFileAt(size_t index);
+#else
+    HANDLE              m_hIOCompletionPort;
 	// TODO: fix/remove?
     // Handle dynamically loading CancelIoEx for Windows XP compatibility
     HMODULE m_hKernel;
     Dynamic_CancelIoEx m_CancelIoEx;
+#endif
 
     // Lookup list of CScriptInstance instances for static js_* functions
     static vector<CScriptInstance*> Cache;

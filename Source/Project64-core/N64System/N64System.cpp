@@ -835,6 +835,7 @@ void CN64System::StartEmulation(bool NewThread)
         sprintf(message, "Exception caught\nFile: %s\nLine: %d", __FILE__, __LINE__);
         g_Notify->DisplayError(message);
     }
+    __except_endtry()
     WriteTrace(TraceN64System, TraceDebug, "Done (NewThread: %s)", NewThread ? "true" : "false")
 }
 
@@ -2729,6 +2730,7 @@ void CN64System::RunRSP()
                 WriteTrace(TraceRSP, TraceError, "Exception generated");
                 g_Notify->FatalError("CN64System::RunRSP()\nUnknown memory action\n\nEmulation stopping");
             }
+            __except_endtry()
 
             if (Task == 1 && bDelayDP() && ((m_Reg.m_GfxIntrReg & MI_INTR_DP) != 0))
             {
@@ -2789,6 +2791,7 @@ void CN64System::ResumeRSP()
             WriteTrace(TraceRSP, TraceError, "Exception generated");
             g_Notify->FatalError("CN64System::RunRSP()\nUnknown memory action\n\nEmulation stopping");
         }
+        __except_endtry()
     }
 }
 
@@ -2834,6 +2837,8 @@ void CN64System::RefreshScreen()
     {
         WriteTrace(TraceGFXPlugin, TraceError, "Exception caught");
     }
+    __except_endtry()
+
     g_MMU->UpdateFieldSerration((m_Reg.VI_STATUS_REG & 0x40) != 0);
 
     if ((bBasicMode() || bLimitFPS()) && (!bSyncToAudio() || !FullSpeed()))
