@@ -10509,7 +10509,7 @@ void CX86RecompilerOps::CompileExit(uint32_t JumpPC, uint32_t TargetPC, CRegInfo
 #else
             PushImm32(HeavensGate::HostHandle(g_Reg));
              Call_Direct(AddressOf(&CRegisters::DoSysCallException), "CRegisters::DoSysCallException");
-            AddConstToX86Reg(x86_ESP, 4);
+            AddConstToX86Reg(x86_ESP, 8);
 #endif
              ExitCodeBlock();
         }
