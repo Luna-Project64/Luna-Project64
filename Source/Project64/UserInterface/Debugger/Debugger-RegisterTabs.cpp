@@ -758,7 +758,7 @@ CWindow CRegisterTabs::AddTab(char* caption, int dialogId, DLGPROC dlgProc)
     AddItem(stdstr(caption).ToUTF16().c_str());
 
     CWindow parentWin = GetParent();
-    CWindow tabWin = ::CreateDialogParam(nullptr, MAKEINTRESOURCE(dialogId), parentWin, dlgProc, (LPARAM)&m_attached);
+    CWindow tabWin = ::CreateDialogParam(GetModuleHandle(nullptr), MAKEINTRESOURCE(dialogId), parentWin, dlgProc, (LPARAM)&m_attached);
 
     CRect pageRect = GetPageRect();
 
