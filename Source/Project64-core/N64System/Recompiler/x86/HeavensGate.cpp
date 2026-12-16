@@ -164,13 +164,12 @@ namespace
 
         /*
          * Common32: 32-bit guest-side entry for every thunk. A stub jumps here with
-         * the thunk index in eax. Saves the guest esi and edi, which the guest
-         * expects preserved, and records the guest esp in state[8], so that a nested
+         * the thunk index in eax. Records the guest esp in state[8], so that a nested
          * Execute runs below this guest frame. Far jumps to Common64 with selector 0x33.
+         * The guest esi and edi are not saved: the recompiler wraps calls that keep
+         * live registers in Pushad/Popad and does not rely on callees preserving them.
          */
         CCodeWriter CodeCommon32(state.Base + (Common32 - EnterAddress));
-        /* push esi; push edi */
-        CodeCommon32.Bytes({ 0x56, 0x57 });
         /* mov [S+8], esp */
         CodeCommon32.Bytes({ 0x89, 0x25 }); CodeCommon32.Dword(S + 8);
         /* jmp far 0x33:Common64 */
@@ -180,7 +179,7 @@ namespace
         /*
          * Common64: 64-bit mode, reached from Common32 by a far jump. Calls the native
          * function registered for the thunk index in eax. Guest arguments are dwords
-         * at [rsp+0x0C] and above, after the two pushes and the return address.
+         * at [rsp+0x04] and above, after the return address.
          * Order of registers rdi, rsi, rdx, rcx, r8, r9, everything else not supported.
          *
          * Argument bit i of the descriptor mask marks a handle. For those, the
@@ -210,18 +209,18 @@ namespace
         CodeCommon64.Bytes({ 0x49, 0x8B, 0x02 });
         /* mov r13d, [r10+8]         ; argument mask */
         CodeCommon64.Bytes({ 0x45, 0x8B, 0x6A, 0x08 });
-        /* mov edi, [r12+0x0C] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x7C, 0x24, 0x0C });
-        /* mov esi, [r12+0x10] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x74, 0x24, 0x10 });
-        /* mov edx, [r12+0x14] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x54, 0x24, 0x14 });
-        /* mov ecx, [r12+0x18] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x4C, 0x24, 0x18 });
-        /* mov r8d, [r12+0x1C] */
-        CodeCommon64.Bytes({ 0x45, 0x8B, 0x44, 0x24, 0x1C });
-        /* mov r9d, [r12+0x20] */
-        CodeCommon64.Bytes({ 0x45, 0x8B, 0x4C, 0x24, 0x20 });
+        /* mov edi, [r12+0x04] */
+        CodeCommon64.Bytes({ 0x41, 0x8B, 0x7C, 0x24, 0x04 });
+        /* mov esi, [r12+0x08] */
+        CodeCommon64.Bytes({ 0x41, 0x8B, 0x74, 0x24, 0x08 });
+        /* mov edx, [r12+0x0C] */
+        CodeCommon64.Bytes({ 0x41, 0x8B, 0x54, 0x24, 0x0C });
+        /* mov ecx, [r12+0x10] */
+        CodeCommon64.Bytes({ 0x41, 0x8B, 0x4C, 0x24, 0x10 });
+        /* mov r8d, [r12+0x14] */
+        CodeCommon64.Bytes({ 0x45, 0x8B, 0x44, 0x24, 0x14 });
+        /* mov r9d, [r12+0x18] */
+        CodeCommon64.Bytes({ 0x45, 0x8B, 0x4C, 0x24, 0x18 });
         /*
          * For each argument i, the loop emits:
          *   test r13d, 1 << i        ; is the argument a handle?
@@ -267,9 +266,8 @@ namespace
 
         /*
          * Ret32: 32-bit mode, back to the guest after the native call. Loads the 0x2B
-         * data segment selector into DS and ES, restores the guest esi and edi, and
-         * returns. The return value is in eax. The ret does not pop arguments, so the
-         * guest caller removes them. Clobbers edx.
+         * data segment selector into DS and ES and returns. The return value is in eax.
+         * The ret does not pop arguments, so the guest caller removes them. Clobbers edx.
          */
         CCodeWriter CodeRet32(state.Base + (Ret32 - EnterAddress));
         /* mov dx, 0x2B */
@@ -278,8 +276,8 @@ namespace
         CodeRet32.Bytes({ 0x8E, 0xDA });
         /* mov es, dx */
         CodeRet32.Bytes({ 0x8E, 0xC2 });
-        /* pop edi; pop esi; ret */
-        CodeRet32.Bytes({ 0x5F, 0x5E, 0xC3 });
+        /* ret */
+        CodeRet32.Byte(0xC3);
         if (CodeRet32.Address() > StateAddress(state) - 0x10) { return false; }
 
         state.Enter = (void (*)(uint32_t))(uintptr_t)EnterAddress;
