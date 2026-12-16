@@ -1050,7 +1050,7 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
                 ClearLen = g_System->RdramSize() - Address;
             }
             WriteTrace(TraceRecompiler, TraceInfo, "Resetting jump table, Addr: %X  len: %d", Address, ClearLen);
-            memset((uint8_t *)JumpTable() + Address, 0, ClearLen);
+            memset(JumpTable() + (Address >> 2), 0, (ClearLen >> 2) * sizeof(*JumpTable()));
             if (g_System->bSMM_Protect())
             {
                 m_MMU.UnProtectMemory(Address + 0x80000000, Address + 0x80000004);

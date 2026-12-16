@@ -36,6 +36,8 @@ add_compile_options(
     -ggdb
     -ivfsoverlay ${CMAKE_SOURCE_DIR}/dows-release/win.yaml
     -I/dows
+    "SHELL:-Xclang -target-feature -Xclang +fsrm"
+    "SHELL:-mllvm -x86-use-fsrm-for-memcpy"
 #    -fsanitize=address
 )
 #add_link_options(-fsanitize=address)
