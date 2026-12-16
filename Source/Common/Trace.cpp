@@ -74,7 +74,7 @@ void CloseTrace(void)
 
     if (g_ModuleLogLevel)
     {
-        delete g_ModuleLogLevel;
+        delete[] g_ModuleLogLevel;
         g_ModuleLogLevel = nullptr;
     }
 }
@@ -83,7 +83,7 @@ void TraceSetMaxModule(uint32_t MaxModule, uint8_t DefaultSeverity)
 {
     if (g_ModuleLogLevel)
     {
-        delete g_ModuleLogLevel;
+        delete[] g_ModuleLogLevel;
         g_ModuleLogLevel = nullptr;
     }
     g_ModuleLogLevel = new uint32_t[MaxModule];
@@ -130,7 +130,7 @@ void CTraceLog::CloseTrace(void)
 
     if (g_ModuleLogLevel)
     {
-        delete g_ModuleLogLevel;
+        delete[] g_ModuleLogLevel;
         g_ModuleLogLevel = nullptr;
     }
 }
