@@ -41,9 +41,9 @@ add_compile_options(
     # Currently I do support AVX2 vector copy support but it is better to be more robust.
     "SHELL:-Xclang -target-feature -Xclang +fsrm"
     "SHELL:-mllvm -x86-use-fsrm-for-memcpy"
-    -fsanitize=address
+#    -fsanitize=address
 )
-add_link_options(-fsanitize=address)
+#add_link_options(-fsanitize=address)
 
 include_directories(SYSTEM dows-release/include dows-release/idl dows-release/include/atl ../Source ../Source/Project64-core ../RAInterface)
 include_directories(../Source/3rdParty/zlib ../Source/3rdParty ../Source/Project64)
