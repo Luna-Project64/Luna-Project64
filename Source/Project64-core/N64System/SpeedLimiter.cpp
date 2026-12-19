@@ -2,6 +2,10 @@
 #include "Project64-core/N64System/SpeedLimiter.h"
 
 #include <Common/Util.h>
+#ifndef _WIN32
+#include <time.h>
+#include <errno.h>
+#endif
 
 #ifdef RETROACHIEVEMENTS
 #include "../RAInterface/RA_Interface.h"
@@ -105,9 +109,9 @@ int64_t CSpeedLimiter::Ticks(void)
     QueryPerformanceCounter(&Value);
     return Value.QuadPart;
 #else
-    HighResTimeStamp Time;
-    Time.SetToNow();
-    return (int64_t)Time.GetMicroSeconds();
+    struct timespec Now;
+    clock_gettime(CLOCK_MONOTONIC, &Now);
+    return (int64_t)Now.tv_sec * 1000000 + Now.tv_nsec / 1000;
 #endif
 }
 
@@ -150,7 +154,12 @@ void CSpeedLimiter::WaitUntil(int64_t Deadline)
         Sleep((DWORD)((Remaining * 1000 + m_Frequency - 1) / m_Frequency));
     }
 #else
-    pjutil::Sleep((uint32_t)(Remaining / 1000) + 1);
+    struct timespec Until;
+    Until.tv_sec = Deadline / 1000000;
+    Until.tv_nsec = (Deadline % 1000000) * 1000;
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &Until, nullptr) == EINTR)
+    {
+    }
 #endif
 }
 
@@ -288,7 +297,11 @@ int CSpeedLimiter::GetBaseSpeed(void) const
 
 void CSpeedLimiter::AdjustTime(HighResTimeStamp diff)
 {
+#ifdef _WIN32
     m_Anchor += (int64_t)diff.Raw();
+#else
+    m_Anchor += (int64_t)diff.GetMicroSeconds();
+#endif
 }
 
 void CSpeedLimiter::Reset()
