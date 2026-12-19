@@ -180,10 +180,18 @@ void CX86Ops::AndX86RegToX86Reg(x86Reg Destination, x86Reg Source)
     AddCode16((uint16_t)(0xC021 + (Destination * 0x100) + (Source * 0x800)));
 }
 
+#ifndef DOWS
 void CX86Ops::BreakPointNotification(const char * FileName, int32_t LineNumber)
 {
     g_Notify->BreakPoint(FileName, LineNumber);
 }
+#else
+void CX86Ops::BreakPointNotification(uint32_t FileName1, int32_t LineNumber, uint32_t FileName2)
+{
+    const char * FileName = (const char *)(uintptr_t)(((uint64_t)FileName1) | ((uint64_t)FileName2) << 32);
+    g_Notify->BreakPoint(FileName, LineNumber);
+}
+#endif
 
 void CX86Ops::X86HardBreakPoint()
 {
@@ -193,22 +201,13 @@ void CX86Ops::X86HardBreakPoint()
 
 void CX86Ops::X86BreakPoint(const char * FileName, int LineNumber)
 {
-    if ((uintptr_t)FileName > 0xFFFFFFFFull)
-    {
-#if 0
-        size_t Length = strlen(FileName) + 1;
-        char * LowFileName = (char *)AllocateLowPermanent(Length, 1);
-        if (LowFileName != nullptr)
-        {
-            memcpy(LowFileName, FileName, Length);
-            FileName = LowFileName;
-        }
-#endif
-    }
     Pushad();
 #ifdef USE_FASTCALL
     MoveConstToX86reg((uint32_t)FileName, kFastCallArg0);
     MoveConstToX86reg((uint32_t)LineNumber, kFastCallArg1);
+#ifdef DOWS
+    MoveConstToX86reg((uint32_t)((uint64_t)FileName >> 32), kFastCallArg2);
+#endif
 #else
     PushImm32(stdstr_f("%d", LineNumber).c_str(), LineNumber);
     PushImm32(FileName, (uint32_t)FileName);
@@ -223,7 +222,7 @@ void CX86Ops::X86BreakPoint(const char * FileName, int LineNumber)
 void CX86Ops::Call_Direct(void * FunctAddress, const char * FunctName)
 {
     CPU_Message("      call offset %s", FunctName);
-    FunctAddress = HeavensGate::HostThunk(FunctAddress, false);
+    FunctAddress = HeavensGate::HostThunk(FunctAddress);
     AddCode8(0xE8);
     AddCode32((uint32_t)((uintptr_t)FunctAddress - (uintptr_t)*g_RecompPos - 4));
 }
@@ -4304,25 +4303,6 @@ void * CX86Ops::GetAddressOf(int value, ...)
     va_end(ap);
 
     return Address;
-}
-#else
-void * CX86Ops::MemberAddressOf(const void * Function, size_t Size, uint32_t ObjectArguments)
-{
-    void * Address = nullptr;
-    uintptr_t Adjustment = 0;
-    if (Size != 2 * sizeof(void *))
-    {
-        g_Notify->BreakPoint(__FILE__, __LINE__);
-        return nullptr;
-    }
-    memcpy(&Address, Function, sizeof(Address));
-    memcpy(&Adjustment, (const uint8_t *)Function + sizeof(Address), sizeof(Adjustment));
-    if (((uintptr_t)Address & 1) != 0 || Adjustment != 0)
-    {
-        g_Notify->BreakPoint(__FILE__, __LINE__);
-        return nullptr;
-    }
-    return HeavensGate::HostThunk(Address, ObjectArguments);
 }
 #endif
 

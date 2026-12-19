@@ -4,9 +4,7 @@
 #include <string.h>
 #include <type_traits>
 
-#if !defined(DOWS)
 #define USE_FASTCALL 1
-#endif
 
 #if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
 class CX86Ops
@@ -30,8 +28,14 @@ public:
         x86_AH = 4, x86_BH = 7, x86_CH = 5, x86_DH = 6
     };
 
+#if defined(DOWS)
+    static const x86Reg kFastCallArg0 = x86_EDI;
+    static const x86Reg kFastCallArg1 = x86_ESI;
+    static const x86Reg kFastCallArg2 = x86_EDX;
+#else
     static const x86Reg kFastCallArg0 = x86_ECX;
     static const x86Reg kFastCallArg1 = x86_EDX;
+#endif
 
     enum x86FpuValues
     {
@@ -297,51 +301,22 @@ protected:
     static void * GetAddressOf(int32_t value, ...);
 #else
     static void * GetAddressOf(int32_t value, ...);
-    /*
-     * Returns bit Index if Type is a pointer to a class, otherwise 0.
-     * The whole point of this magic is to be able to create mask to notify thunk when const ptr conversion needs to be performed.
-     */
-    template <class Type>
-    static constexpr uint32_t ObjectPointerBit(uint32_t Index)
-    {
-        return (std::is_pointer<Type>::value && std::is_class<typename std::remove_cv<typename std::remove_pointer<Type>::type>::type>::value) ? (1u << Index) : 0;
-    }
-    template <class... Args>
-    static constexpr uint32_t ObjectPointerMask(uint32_t First)
-    {
-        uint32_t Mask = 0;
-        uint32_t Index = First;
-        uint32_t Bits[] = { 0, ObjectPointerBit<Args>(Index++)... };
-        for (uint32_t Bit : Bits)
-        {
-            Mask |= Bit;
-        }
-        return Mask;
-    }
-    template <class Result, class Class, class... Args>
-    static void * GetAddressOf(Result (Class::*Function)(Args...))
-    {
-        return MemberAddressOf(&Function, sizeof(Function), 1 | ObjectPointerMask<Args...>(1));
-    }
-    template <class Result, class Class, class... Args>
-    static void * GetAddressOf(Result (Class::*Function)(Args...) const)
-    {
-        return MemberAddressOf(&Function, sizeof(Function), 1 | ObjectPointerMask<Args...>(1));
-    }
-
     template <class Result, class... Args>
     static void * GetAddressOf(Result (*Function)(Args...))
     {
-        return HeavensGate::HostThunk((void *)Function, ObjectPointerMask<Args...>(0));
+        return HeavensGate::HostThunk((void *)Function);
     }
-    static void * MemberAddressOf(const void * Function, size_t Size, uint32_t ObjectArguments);
 #endif
 
     static void SetJump32(uint32_t * Loc, uint32_t * JumpLoc);
     static void SetJump8(uint8_t * Loc, uint8_t * JumpLoc);
 
 private:
+#ifndef DOWS
     static void BreakPointNotification(const char * FileName, int32_t LineNumber);
+#else
+    static void BreakPointNotification(uint32_t FileName1, int32_t LineNumber, uint32_t FileName2);
+#endif
     static char m_fpupop[2][2];
     static void AddCode8(uint8_t value);
     static void AddCode16(uint16_t value);
@@ -353,6 +328,35 @@ private:
 #define AddressOf(Addr) CX86Ops::GetAddressOf(5,(Addr))
 #else
 #define AddressOf(Addr) CX86Ops::GetAddressOf(Addr)
+#endif
+
+#if defined(DOWS)
+template <class Function>
+struct HostMemberTraits;
+
+#define HOST_MEMBER_TRAITS(Qualifier)                                                    \
+    template <class Result, class Type, class... Args>                                   \
+    struct HostMemberTraits<Result (Type::*)(Args...) Qualifier>                         \
+    {                                                                                    \
+        using Class = Type;                                                              \
+        static_assert(sizeof...(Args) <= 3, "register thunks take at most 3 arguments"); \
+        static_assert(((std::is_pointer<Args>::value || sizeof(Args) <= sizeof(uint32_t)) && ...), "guest arguments are 32 bit"); \
+        template <auto & Object, auto Function>                                          \
+        static Result Invoke(Args... Arguments)                                          \
+        {                                                                                \
+            return (((Type *)Object)->*Function)(Arguments...);                          \
+        }                                                                                \
+    };
+HOST_MEMBER_TRAITS()
+HOST_MEMBER_TRAITS(const)
+#undef HOST_MEMBER_TRAITS
+
+// Tiny trampoline to transform from Heavens Gate 32bit registers in 64bit world for class members.
+template <auto & Object, auto Function>
+void * HostMember()
+{
+    return (void *)&HostMemberTraits<decltype(Function)>::template Invoke<Object, Function>;
+}
 #endif
 
 #endif

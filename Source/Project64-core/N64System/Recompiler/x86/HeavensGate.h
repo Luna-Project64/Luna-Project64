@@ -6,8 +6,7 @@
 namespace HeavensGate
 {
     void Initialize();
-    uint32_t HostHandle(const void * Object);
-    void * HostThunk(void * Function, uint32_t ObjectArguments);
+    void * HostThunk(void * Function);
     void Execute(void (*Block)());
 }
 
@@ -16,8 +15,7 @@ namespace HeavensGate
 namespace HeavensGate
 {
     inline void Initialize() { }
-    inline uint32_t HostHandle(const void * Object) { return (uint32_t)(uintptr_t)Object; }
-    inline void * HostThunk(void * Function, uint32_t) { return Function; }
+    inline void * HostThunk(void * Function) { return Function; }
     inline void Execute(void (*Block)()) { Block(); }
 }
 

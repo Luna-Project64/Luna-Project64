@@ -14,9 +14,8 @@ namespace
      * One AllocateLowPages() region holds the whole gate, offsets from Base:
      *   0x0000    code       : Enter, E32, X64Exit, Common32, Common64, Ret32
      *   0x1000    state      : [0] native rsp saved by Enter, [8] guest rsp to resume from
-     *   0x2000    descriptors, 16 bytes each: function pointer (+0), argument mask (+8)
+     *   0x2000    descriptors, 8 bytes each: native function pointer
      *   0xA000    stubs      , 16 bytes each, one per thunk
-     *   0x12000   handles    , 8 bytes each: 64-bit object pointers
      *   0x17F000  initial guest stack top, grows down
      * The region must lie below 2 GiB so that every address fits in the 32-bit guest.
      */
@@ -24,12 +23,10 @@ namespace
     const uint32_t StateOffset = 0x1000;
     const uint32_t DescriptorOffset = 0x2000;
     const uint32_t StubOffset = 0xA000;
-    const uint32_t HandleOffset = 0x12000;
     const uint32_t StackTopOffset = 0x17F000;
     const uint32_t MaxThunks = 2048;
-    const uint32_t MaxHandles = 4096;
     const uint32_t StubSize = 16;
-    const uint32_t DescriptorSize = 16;
+    const uint32_t DescriptorSize = 8;
 
     class CCodeWriter
     {
@@ -53,9 +50,7 @@ namespace
         void (*Enter)(uint32_t) = nullptr;
         uint32_t Common32 = 0;
         uint32_t NextThunk = 0;
-        uint32_t NextHandle = 0;
         std::unordered_map<uint64_t, uint32_t> Thunks;
-        std::unordered_map<const void *, uint32_t> Handles;
     };
 
     static GateState g_state;
@@ -81,7 +76,7 @@ namespace
         const uint32_t X64Exit = E32 + 0x20;
         const uint32_t Common32 = X64Exit + 0x30;
         const uint32_t Common64 = Common32 + 0x20;
-        const uint32_t Ret32 = Common64 + 0xC0;
+        const uint32_t Ret32 = Common64 + 0x60;
 
         /*
          * Enter(uint32_t Block), called from native code with Block in rdi (or edi I guess).
@@ -178,19 +173,15 @@ namespace
 
         /*
          * Common64: 64-bit mode, reached from Common32 by a far jump. Calls the native
-         * function registered for the thunk index in eax. Guest arguments are dwords
-         * at [rsp+0x04] and above, after the return address.
-         * Order of registers rdi, rsi, rdx, rcx, r8, r9, everything else not supported.
+         * function registered for the thunk index in eax.  The guest esi and edi
+         * are clobbered by the call, like in any 64-bit callee. All other registers are passthru
          *
-         * Argument bit i of the descriptor mask marks a handle. For those, the
-         * register holds the handle's slot address and is replaced by the 64-bit
-         * object pointer stored in the slot.
-         * This is synced with logic in `define AddressOf` + `ObjectPointerMask`.
+         * r12 keeps the guest esp across the call. The native rsp comes from state[0]
+         * and is aligned to 16 bytes for the call. The result is in rax, and the guest
+         * reads only eax.
          *
-         * r12 keeps the guest esp across the call. r13 holds the mask only until the
-         * argument dereferences are done. The native rsp comes from state[0] and is
-         * aligned to 16 bytes for the call. The result is in rax, and the guest reads
-         * only eax.
+         * The argument registers rdi, rsi and rdx are zero-extended before the call:
+         * the upper halves of GPRs are architecturally undefined - we expect 64bit addresses.
          */
         CCodeWriter CodeCommon64(state.Base + (Common64 - EnterAddress));
         /* mov r11d, S */
@@ -201,57 +192,18 @@ namespace
         CodeCommon64.Bytes({ 0x89, 0xE4 });
         /* mov r10d, eax             ; thunk index */
         CodeCommon64.Bytes({ 0x41, 0x89, 0xC2 });
-        /* shl r10d, 4               ; index * 16 */
-        CodeCommon64.Bytes({ 0x41, 0xC1, 0xE2, 0x04 });
+        /* shl r10d, 3               ; index * 8 */
+        CodeCommon64.Bytes({ 0x41, 0xC1, 0xE2, 0x03 });
         /* add r10d, Descriptors */
         CodeCommon64.Bytes({ 0x41, 0x81, 0xC2 }); CodeCommon64.Dword(Descriptors);
         /* mov rax, [r10]            ; native function pointer */
         CodeCommon64.Bytes({ 0x49, 0x8B, 0x02 });
-        /* mov r13d, [r10+8]         ; argument mask */
-        CodeCommon64.Bytes({ 0x45, 0x8B, 0x6A, 0x08 });
-        /* mov edi, [r12+0x04] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x7C, 0x24, 0x04 });
-        /* mov esi, [r12+0x08] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x74, 0x24, 0x08 });
-        /* mov edx, [r12+0x0C] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x54, 0x24, 0x0C });
-        /* mov ecx, [r12+0x10] */
-        CodeCommon64.Bytes({ 0x41, 0x8B, 0x4C, 0x24, 0x10 });
-        /* mov r8d, [r12+0x14] */
-        CodeCommon64.Bytes({ 0x45, 0x8B, 0x44, 0x24, 0x14 });
-        /* mov r9d, [r12+0x18] */
-        CodeCommon64.Bytes({ 0x45, 0x8B, 0x4C, 0x24, 0x18 });
-        /*
-         * For each argument i, the loop emits:
-         *   test r13d, 1 << i        ; is the argument a handle?
-         *   jz  +3                   ; no: skip the dereference
-         *   mov reg, [reg]           ; yes: load the object pointer from the slot
-         * The dereference table gives the mov for each register.
-         *   i=0 rdi: mov rdi, [rdi]    i=1 rsi: mov rsi, [rsi]    i=2 rdx: mov rdx, [rdx]
-         *   i=3 rcx: mov rcx, [rcx]    i=4 r8:  mov r8, [r8]      i=5 r9:  mov r9, [r9]
-         */
-        const uint8_t Dereference[6][4] =
-        {
-            { 0x48, 0x8B, 0x3F, 0 },
-            { 0x48, 0x8B, 0x36, 0 },
-            { 0x48, 0x8B, 0x12, 0 },
-            { 0x48, 0x8B, 0x09, 0 },
-            { 0x4D, 0x8B, 0x00, 0 },
-            { 0x4D, 0x8B, 0x09, 0 }
-        };
-        for (uint32_t Argument = 0; Argument < 6; Argument++)
-        {
-            /* test r13d, 1 << Argument */
-            CodeCommon64.Bytes({ 0x41, 0xF7, 0xC5 }); CodeCommon64.Dword(1u << Argument);
-            /* jz +3 */
-            CodeCommon64.Bytes({ 0x74, 0x03 });
-            /* mov reg, [reg] */
-            CodeCommon64.Bytes({ Dereference[Argument][0], Dereference[Argument][1], Dereference[Argument][2] });
-        }
         /* mov rsp, [r11]            ; native rsp from state[0] */
         CodeCommon64.Bytes({ 0x49, 0x8B, 0x23 });
         /* and rsp, -16 */
         CodeCommon64.Bytes({ 0x48, 0x83, 0xE4, 0xF0 });
+        /* mov edi, edi; mov esi, esi; mov edx, edx */
+        CodeCommon64.Bytes({ 0x89, 0xFF, 0x89, 0xF6, 0x89, 0xD2 });
         /* call rax */
         CodeCommon64.Bytes({ 0xFF, 0xD0 });
         /* mov esp, r12d             ; back to the guest esp */
@@ -292,7 +244,6 @@ namespace HeavensGate
     {
         BuildGate(g_state);
         g_state.Thunks.clear();
-        g_state.Handles.clear();
     }
 
     bool IsThunk(const void * Address)
@@ -301,34 +252,14 @@ namespace HeavensGate
         return (const uint8_t *)Address >= state.Base && (const uint8_t *)Address < state.Base + GateSize;
     }
 
-    uint32_t HostHandle(const void * Object)
-    {
-        GateState & state = g_state;
-        auto itr = state.Handles.find(Object);
-        if (itr != state.Handles.end())
-        {
-            return itr->second;
-        }
-        if (state.NextHandle >= MaxHandles)
-        {
-            abort();
-        }
-        uint8_t * Slot = state.Base + HandleOffset + state.NextHandle * sizeof(uint64_t);
-        state.NextHandle += 1;
-        *(uint64_t *)Slot = (uint64_t)(uintptr_t)Object;
-        uint32_t Handle = (uint32_t)(uintptr_t)Slot;
-        state.Handles[Object] = Handle;
-        return Handle;
-    }
-
-    void * HostThunk(void * Function, uint32_t ObjectArguments)
+    void * HostThunk(void * Function)
     {
         GateState & state = g_state;
         if (IsThunk(Function))
         {
             return Function;
         }
-        uint64_t Key = (uint64_t)(uintptr_t)Function ^ ((uint64_t)(ObjectArguments & 0x3F) << 56);
+        uint64_t Key = (uint64_t)(uintptr_t)Function;
         auto itr = state.Thunks.find(Key);
         if (itr != state.Thunks.end())
         {
@@ -340,9 +271,7 @@ namespace HeavensGate
         }
         uint32_t Index = state.NextThunk++;
         uint8_t * Descriptor = state.Base + DescriptorOffset + Index * DescriptorSize;
-        *(uint64_t *)(Descriptor + 0) = (uint64_t)(uintptr_t)Function;
-        *(uint32_t *)(Descriptor + 8) = ObjectArguments & 0x3F;
-        *(uint32_t *)(Descriptor + 12) = 0;
+        *(uint64_t *)Descriptor = (uint64_t)(uintptr_t)Function;
 
         uint8_t * StubPos = state.Base + StubOffset + Index * StubSize;
         /*
