@@ -9,6 +9,7 @@
 #include <Project64-core/N64System/N64System.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/Plugin.h>
+#include <Project64-core/Plugins/PluginBase.h>
 #include <Project64-core/Settings.h>
 #include <Project64-core/N64System/Mips/SystemEvents.h>
 #include <Project64-core/VersionLuna.h>
@@ -126,6 +127,8 @@ static void __cdecl RebuildMenu()
 
 void RA_Init(HWND hMainWindow)
 {
+    RA_SetLunaWinEscapeApi(GetLunaWinEscapeApi());
+
     // initialize the DLL
     RA_InitClient(hMainWindow, "LunaProject64", VERSION_LUNA);
     RA_SetConsoleID(N64);

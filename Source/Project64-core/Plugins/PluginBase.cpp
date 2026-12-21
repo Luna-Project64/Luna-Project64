@@ -46,6 +46,11 @@ namespace
     };
 }
 
+const LunaWinEscapeApi* GetLunaWinEscapeApi()
+{
+    return &g_WinEscapeApi;
+}
+
 CPlugin::CPlugin() :
 DllAbout(nullptr),
 DllConfig(nullptr),

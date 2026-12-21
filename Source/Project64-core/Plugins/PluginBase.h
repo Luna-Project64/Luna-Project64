@@ -5,6 +5,8 @@
 #include <Project64-core/Plugins/Plugin.h>
 #include <Common/DynamicLibrary.h>
 
+const struct LunaWinEscapeApi* GetLunaWinEscapeApi();
+
 class CPlugin :
     private CDebugSettings
 {
