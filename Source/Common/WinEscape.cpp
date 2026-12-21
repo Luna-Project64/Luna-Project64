@@ -224,14 +224,10 @@ namespace WinEscape
             CoInitializer co;
             OPENFILENAMEW openfilename = {};
 
-            wchar_t filePath[MAX_PATH];
-            if (defaultName == nullptr)
+            wchar_t filePath[MAX_PATH] = {};
+            if (defaultName != nullptr)
             {
-                filePath[0] = L'\0';
-            }
-            else
-            {
-                wsprintf(filePath, defaultName);
+                wcsncpy_s(filePath, defaultName, _TRUNCATE);
             }
 
             std::wstring filter;
@@ -418,11 +414,11 @@ namespace WinEscape
             CoInitializer co;
             OPENFILENAMEA openfilename = {};
 
-            char filePath[MAX_PATH];
-            if (defaultName)
-                sprintf(filePath, defaultName);
-            else
-                filePath[0] = '\0';
+            char filePath[MAX_PATH] = {};
+            if (defaultName != nullptr)
+            {
+                strncpy_s(filePath, defaultName, _TRUNCATE);
+            }
 
             std::string filter;
             if (!filters.empty())
