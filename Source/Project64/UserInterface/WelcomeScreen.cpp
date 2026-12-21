@@ -67,7 +67,12 @@ LRESULT WelcomeScreen::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
     LvItem.cchTextMax = 256;
     LvItem.pszText = "Init";
     LvItem.iSubItem = 0;
-    for (i = 0; i < 6; i++) {
+#ifndef DOWS
+    const int inputPluginCount = 5;
+#else
+    const int inputPluginCount = 3;
+#endif
+    for (i = 0; i < inputPluginCount; i++) {
         LvItem.iItem = i;
         SendMessageA(hDlgItem, LVM_INSERTITEMA, 0, (LPARAM)&LvItem);
     }
@@ -97,6 +102,7 @@ LRESULT WelcomeScreen::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
     LvItem.pszText = "For XInput controllers, basic GUI";
     SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
 
+#ifndef DOWS
     LvItem.iItem = 3;
     LvItem.iSubItem = 0;
     LvItem.pszText = "pj64-wiiu-gcn";
@@ -112,6 +118,7 @@ LRESULT WelcomeScreen::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
     LvItem.iSubItem = 1;
     LvItem.pszText = "For OEM with RaphNet adapter";
     SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
+#endif
 
     return TRUE;
 }
@@ -231,7 +238,12 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
         g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("NRage_Input_V2.4")); //NRage
         break;
     case 1:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("Luna's DirectInput8")); //Luna
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR
+#ifdef _WIN32
+            DLL_NAME("Luna's DirectInput8"));
+#else
+            DLL_NAME("LunaDInput"));
+#endif
         break;
     case 2:
         g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("LMapper")); //LMapper
