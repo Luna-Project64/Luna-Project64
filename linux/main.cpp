@@ -4,6 +4,7 @@
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 
 #include <string>
 
@@ -69,10 +70,23 @@ static inline char *get_bindir( const char *argv0 )
 #endif
 }
 
+static void set_fd_limit()
+{
+    constexpr rlim_t max_fds = 10 * 1024;
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) {
+        limit.rlim_max = max_fds;
+    }
+
+    limit.rlim_cur = limit.rlim_max < max_fds ? limit.rlim_max : max_fds;
+    setrlimit(RLIMIT_NOFILE, &limit);
+}
+
 __attribute__((visibility("hidden"))) IMAGE_DOS_HEADER __ImageBase;
 extern "C" void dows_init(HMODULE hm);
 
 int main(int argc, const char* argv[]) {
+    set_fd_limit();
     dows_init((HMODULE) &__ImageBase);
 
     // Load this library deferred, things explode if you dont
