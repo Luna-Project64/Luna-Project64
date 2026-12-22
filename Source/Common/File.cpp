@@ -170,6 +170,10 @@ bool CFile::Open(const char * lpszFileName, uint32_t nOpenFlags)
     {
         return false;
     }
+    if (m_hFile == nullptr)
+    {
+        return false;
+    }
 #endif
     m_bCloseOnDelete = true;
     return true;
@@ -253,6 +257,10 @@ bool CFile::Write(const void* lpBuf, uint32_t nCount)
         return false;
     }
 #else
+    if (m_hFile == nullptr)
+    {
+        return false;
+    }
     if (fwrite(lpBuf, 1, nCount, (FILE *)m_hFile) != nCount)
     {
         return false;
@@ -276,6 +284,10 @@ uint32_t CFile::Read(void* lpBuf, uint32_t nCount)
     }
     return (uint32_t)dwRead;
 #else
+    if (m_hFile == nullptr)
+    {
+        return 0;
+    }
     uint32_t res = fread(lpBuf, sizeof(uint8_t), nCount, (FILE *)m_hFile);
     return res;
 #endif
