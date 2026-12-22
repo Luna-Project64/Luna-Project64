@@ -228,6 +228,10 @@ bool CFile::Flush()
 
     return ::FlushFileBuffers(m_hFile) != 0;
 #else
+    if (m_hFile == nullptr)
+    {
+        return false;
+    }
     fflush((FILE *)m_hFile);
 #if 0
     // TODO: This is very costly
@@ -329,6 +333,10 @@ uint32_t CFile::GetPosition() const
 #ifdef USE_WINDOWS_API
     return ::SetFilePointer(m_hFile, 0, nullptr, FILE_CURRENT);
 #else
+    if (m_hFile == nullptr)
+    {
+        return (uint32_t)-1;
+    }
     return (uint32_t)ftell((FILE *)m_hFile);
 #endif
 }
@@ -344,6 +352,10 @@ uint32_t CFile::GetLength() const
 #ifdef USE_WINDOWS_API
     return GetFileSize(m_hFile, 0);
 #else
+    if (m_hFile == nullptr)
+    {
+        return (uint32_t)-1;
+    }
     uint32_t pos = GetPosition();
     fseek((FILE *)m_hFile, 0, SEEK_END);
     uint32_t FileSize = GetPosition();
@@ -357,6 +369,10 @@ bool CFile::SetEndOfFile()
 #ifdef USE_WINDOWS_API
     return ::SetEndOfFile(m_hFile) != 0;
 #else
+    if (m_hFile == nullptr)
+    {
+        return false;
+    }
     Flush();
 #ifdef _WIN32
     return _chsize(_fileno((FILE *)m_hFile),GetPosition()) == 0;
