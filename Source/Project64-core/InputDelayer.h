@@ -17,6 +17,9 @@ public:
 	InputDelayer();
 	~InputDelayer();
 
+	void start();
+	void stop();
+
 	DWORD getDelayedKeys();
 
 private:

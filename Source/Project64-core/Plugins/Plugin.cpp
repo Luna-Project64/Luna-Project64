@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Project64-core/InputDelayer.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/N64System.h>
 #include <Project64-core/Plugins/Plugin.h>
@@ -417,7 +418,9 @@ void CPlugins::ConfigPlugin(void* hParent, PLUGIN_TYPE Type)
                 break;
             }
         }
+        if (g_InputDelayer) { g_InputDelayer->stop(); }
         m_Control->DllConfig(hParent);
+        if (g_InputDelayer) { g_InputDelayer->start(); }
         break;
     case PLUGIN_TYPE_NONE:
     default:
