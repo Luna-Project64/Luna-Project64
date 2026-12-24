@@ -272,6 +272,11 @@ void COptionsDirectoriesPage::UpdateDefaultSelected(CModifiedButton & Button, Se
 
 void COptionsDirectoriesPage::ApplySettings(bool UpdateScreen)
 {
+    if (!m_Initialized)
+    {
+        return;
+    }
+
     UpdateDirectory(m_PluginDir, Directory_PluginSelected);
     UpdateDirectory(m_AutoSaveDir, Directory_NativeSaveSelected);
     UpdateDirectory(m_InstantSaveDir, Directory_InstantSaveSelected);
