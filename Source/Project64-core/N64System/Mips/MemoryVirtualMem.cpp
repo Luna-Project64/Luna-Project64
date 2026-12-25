@@ -1417,7 +1417,7 @@ void CMipsMemoryVM::Load32SPRegisters(void)
         m_MemLookupValue.UW[0] = g_Reg->SP_SEMAPHORE_REG;
         g_Reg->SP_SEMAPHORE_REG = 1;
         break;
-    case 0x04080000: m_MemLookupValue.UW[0] = g_Reg->SP_PC_REG; break;
+    case 0x04080000: m_MemLookupValue.UW[0] = g_Reg->SP_PC_REG & 0xFFC; break;
     default:
         m_MemLookupValue.UW[0] = 0;
         if (HaveDebugger())

@@ -864,7 +864,8 @@ void CSljitRecompilerOps::CompileExitCode()
     g_FaultTable.RemoveRange((uintptr_t)Entry, (uintptr_t)End);
     for (const FaultEntry & Fault : m_FaultEntries)
     {
-        g_FaultTable.Add(sljit_get_label_addr(Fault.Instruction), sljit_get_label_addr(Fault.ColdPath));
+        const uintptr_t BranchEnd = Fault.BranchEnd != nullptr ? sljit_get_label_addr(Fault.BranchEnd) : 0;
+        g_FaultTable.Add(sljit_get_label_addr(Fault.Instruction), sljit_get_label_addr(Fault.ColdPath), BranchEnd);
     }
     RecompPos = End;
 
@@ -1937,6 +1938,8 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     Op1(SLJIT_MOV_U32, Host(SLJIT_R1), { SLJIT_MEM2(Base, SLJIT_R1), 2 });
 
     Memory.NoTlbEntry = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R1), Imm(-1));
+    // CFaultTable patches this jump, nothing can be emitted between the two. See AlwaysTakeBranch().
+    Memory.NoTlbEntryEnd = sljit_emit_label(m_Compiler);
     if (Unaligned)
     {
         // The number of bits to shift by goes to R2, the aligned address to R0
@@ -1985,10 +1988,10 @@ void CSljitRecompilerOps::AddColdAccess(const MemoryAccess & Memory, const CRegI
         {
             sljit_set_label(Memory.NoTlbEntry, ColdPath);
         }
-        m_FaultEntries.push_back({ Memory.Instruction, ColdPath });
+        m_FaultEntries.push_back({ Memory.Instruction, ColdPath, Memory.NoTlbEntryEnd });
         if (Memory.SecondInstruction != nullptr)
         {
-            m_FaultEntries.push_back({ Memory.SecondInstruction, ColdPath });
+            m_FaultEntries.push_back({ Memory.SecondInstruction, ColdPath, Memory.NoTlbEntryEnd });
         }
         StoreDirty(Before);
         CallInterpreter(Opcode, PC, Cycles, Flags);

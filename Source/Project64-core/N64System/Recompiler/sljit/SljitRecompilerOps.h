@@ -240,6 +240,7 @@ private:
     struct MemoryAccess
     {
         sljit_jump * NoTlbEntry;
+        sljit_label * NoTlbEntryEnd;
         sljit_label * Instruction;
         sljit_label * SecondInstruction;
         Operand Address;
@@ -250,6 +251,7 @@ private:
     {
         sljit_label * Instruction;
         sljit_label * ColdPath;
+        sljit_label * BranchEnd;
     };
 
     static Operand Imm(sljit_sw Value) { return { SLJIT_IMM, Value }; }

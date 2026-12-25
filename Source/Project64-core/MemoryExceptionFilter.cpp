@@ -1377,6 +1377,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
             g_Recompiler->ClearRecompCode_Phys(MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
+        g_FaultTable.HardwareFault((uintptr_t)lpEP->ContextRecord->Rip);
         lpEP->ContextRecord->Rip = Rip;
         return EXCEPTION_CONTINUE_EXECUTION;
     }
