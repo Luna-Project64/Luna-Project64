@@ -126,6 +126,7 @@ enum SettingID
     Rdb_UnalignedDMA,
     Rdb_RandomizeSIPIInterrupts,
     Rdb_AccuratePIDMA,
+    Rdb_StreamAudio,
 	Rdb_RPCKey,
     Rdb_DiskSeekTiming,
 
@@ -186,6 +187,7 @@ enum SettingID
     Game_UnalignedDMA,
     Game_RandomizeSIPIInterrupts,
     Game_AccuratePIDMA,
+    Game_StreamAudio,
 	Game_RPCKey,
     Game_DiskSeekTiming,
 

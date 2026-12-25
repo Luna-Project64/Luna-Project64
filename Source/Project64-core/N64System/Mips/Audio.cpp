@@ -93,7 +93,7 @@ void CAudio::LenChanged()
         m_Status = 0;
     }
 
-    bool Streamed = g_Reg->AI_LEN_REG != 0 && g_Plugins->Audio()->LunaAiSamples != nullptr;
+    bool Streamed = g_Reg->AI_LEN_REG != 0 && StreamSamples();
     if (!Streamed && g_Plugins->Audio()->AiLenChanged != nullptr)
     {
         WriteTrace(TraceAudio, TraceDebug, "Calling plugin AiLenChanged");
@@ -131,6 +131,11 @@ void CAudio::BusyTimerDone()
     m_Status &= ~ai_busy;
 }
 
+bool CAudio::StreamSamples() const
+{
+    return g_System->bStreamAudio() && g_Plugins->Audio()->LunaAiSamples != nullptr;
+}
+
 uint32_t CAudio::TakeBufferAddress()
 {
     // Hardware bug: a buffer that ends on an 8 KB boundary moves the next one by 8 KB
@@ -156,7 +161,7 @@ void CAudio::SendSamples(uint32_t BytesLeft)
     }
     uint32_t Length = m_PlayLeft - BytesLeft;
     uint32_t RdramSize = g_MMU->RdramSize();
-    if (g_Plugins->Audio()->LunaAiSamples != nullptr && m_PlayAddr < RdramSize)
+    if (StreamSamples() && m_PlayAddr < RdramSize)
     {
         g_Plugins->Audio()->LunaAiSamples(g_MMU->Rdram() + m_PlayAddr, std::min(Length, RdramSize - m_PlayAddr));
     }

@@ -25,6 +25,7 @@ private:
     CAudio(const CAudio&);
     CAudio& operator=(const CAudio&);
 
+    bool      StreamSamples     () const;
     uint32_t  TakeBufferAddress ();
     void      SendSamples       ( uint32_t BytesLeft );
 
