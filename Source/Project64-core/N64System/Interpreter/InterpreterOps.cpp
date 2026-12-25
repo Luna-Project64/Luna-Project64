@@ -867,7 +867,7 @@ void R4300iOp::ADDI()
         StackValue += (int16_t)m_Opcode.immediate;
     }
 #endif
-    _GPR[m_Opcode.rt].DW = (_GPR[m_Opcode.rs].W[0] + ((int16_t)m_Opcode.immediate));
+    _GPR[m_Opcode.rt].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + (uint32_t)(int16_t)m_Opcode.immediate);
 #ifdef Interpreter_StackTest
     if (m_Opcode.rt == 29 && m_Opcode.rs != 29)
     {
@@ -884,7 +884,7 @@ void R4300iOp::ADDIU()
         StackValue += (int16_t)m_Opcode.immediate;
     }
 #endif
-    _GPR[m_Opcode.rt].DW = (_GPR[m_Opcode.rs].W[0] + ((int16_t)m_Opcode.immediate));
+    _GPR[m_Opcode.rt].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + (uint32_t)(int16_t)m_Opcode.immediate);
 #ifdef Interpreter_StackTest
     if (m_Opcode.rt == 29 && m_Opcode.rs != 29)
     {
@@ -1822,8 +1822,10 @@ void R4300iOp::SPECIAL_DIV()
 {
     if (_GPR[m_Opcode.rt].W[0] != 0)
     {
-        _RegLO->DW = _GPR[m_Opcode.rs].W[0] / _GPR[m_Opcode.rt].W[0];
-        _RegHI->DW = _GPR[m_Opcode.rs].W[0] % _GPR[m_Opcode.rt].W[0];
+        const int64_t Dividend = _GPR[m_Opcode.rs].W[0];
+        const int64_t Divisor = _GPR[m_Opcode.rt].W[0];
+        _RegLO->DW = (int32_t)(Dividend / Divisor);
+        _RegHI->DW = (int32_t)(Dividend % Divisor);
     }
     else
     {
@@ -1886,8 +1888,16 @@ void R4300iOp::SPECIAL_DDIV()
 {
     if (_GPR[m_Opcode.rt].UDW != 0)
     {
-        _RegLO->DW = _GPR[m_Opcode.rs].DW / _GPR[m_Opcode.rt].DW;
-        _RegHI->DW = _GPR[m_Opcode.rs].DW % _GPR[m_Opcode.rt].DW;
+        if (_GPR[m_Opcode.rt].DW == -1)
+        {
+            _RegLO->UDW = 0 - _GPR[m_Opcode.rs].UDW;
+            _RegHI->DW = 0;
+        }
+        else
+        {
+            _RegLO->DW = _GPR[m_Opcode.rs].DW / _GPR[m_Opcode.rt].DW;
+            _RegHI->DW = _GPR[m_Opcode.rs].DW % _GPR[m_Opcode.rt].DW;
+        }
     }
     else
     {
@@ -1916,22 +1926,22 @@ void R4300iOp::SPECIAL_DDIVU()
 
 void R4300iOp::SPECIAL_ADD()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] + _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_ADDU()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] + _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_SUB()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] - _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] - _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_SUBU()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] - _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] - _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_AND()
@@ -2285,7 +2295,7 @@ void R4300iOp::COP0_MF()
         LogMessage("%08X: R4300i read from %s (0x%08X)", (*_PROGRAM_COUNTER), CRegName::Cop0[m_Opcode.rd], _CP0[m_Opcode.rd]);
     }
 
-    if (m_Opcode.rd == 9)
+    if (m_Opcode.rd == 1 || m_Opcode.rd == 9)
     {
         g_SystemTimer->UpdateTimers();
     }
@@ -2401,6 +2411,7 @@ void R4300iOp::COP0_CO_TLBWR()
     {
         return;
     }
+    g_SystemTimer->UpdateTimers();
     g_TLB->WriteEntry(g_Reg->RANDOM_REGISTER & 0x1F, true);
 }
 
@@ -2804,11 +2815,11 @@ __inline void Double_RoundToInteger32(int32_t * Dest, const double * Source, int
             // Make any decimal point that is even odd, and any decimal point that is odd stay odd
             if (*Source < 0)
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
             }
             else
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
             }
         }
         else
@@ -2840,11 +2851,11 @@ __inline void Double_RoundToInteger64(int64_t * Dest, const double * Source, int
             // Make any decimal point that is even odd, and any decimal point that is odd stay odd
             if (*Source < 0)
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
             }
             else
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
             }
         }
         else

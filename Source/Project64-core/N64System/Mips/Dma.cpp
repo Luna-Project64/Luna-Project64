@@ -503,7 +503,9 @@ void CDMA::PI_DMA_WRITE()
 
         if(g_System->bRandomizeSIPIInterrupts())
         {
-            g_SystemTimer->SetTimer(g_SystemTimer->PiTimer, TransferLen / 8 + (g_Random->next() % 0x40), false);
+            // A cartridge delivers about 5.2 MB/s, which is 8.9 COUNT ticks per byte
+            uint32_t Cycles = g_System->bAccuratePIDMA() ? TransferLen * 89 / 10 : TransferLen / 8;
+            g_SystemTimer->SetTimer(g_SystemTimer->PiTimer, Cycles + (g_Random->next() % 0x40), false);
         }
         else
         {

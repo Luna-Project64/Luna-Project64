@@ -102,7 +102,7 @@ static bool destroyShadowRam(void)
 
 #pragma warning(disable:4355) // Disable 'this' : used in base member initializer list
 
-CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly) :
+CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly, CStateRegion & State) :
     CPifRam(SavesReadOnly),
     CFlashram(SavesReadOnly),
     CSram(SavesReadOnly),
@@ -118,6 +118,7 @@ CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly) :
     m_FieldSerration(0),
     m_TLB_ReadMap(nullptr),
     m_TLB_WriteMap(nullptr),
+    m_State(State),
     m_RDRAM(nullptr),
     m_DMEM(nullptr),
     m_IMEM(nullptr),
@@ -156,8 +157,8 @@ void CMipsMemoryVM::Reset(bool /*EraseMemory*/)
     m_RomWrittenTo = false;
     if (m_TLB_ReadMap)
     {
-        memset(m_TLB_ReadMap, -1, 0xFFFFF * sizeof(m_TLB_ReadMap[0]));
-        memset(m_TLB_WriteMap, -1, 0xFFFFF * sizeof(m_TLB_WriteMap[0]));
+        memset(m_TLB_ReadMap, -1, CStateRegion::TlbMapBytes);
+        memset(m_TLB_WriteMap, -1, CStateRegion::TlbMapBytes);
         for (uint32_t Address = 0x80000000; Address < 0xC0000000; Address += 0x1000)
         {
             uint32_t toWrite = TlbMapEntry(m_RDRAM + (Address & 0x1FFFFFFF), Address);
@@ -306,8 +307,8 @@ bool CMipsMemoryVM::Initialize(bool SyncSystem)
 
     CPifRam::Reset();
 
-    m_TLB_ReadMap = (uint32_t *)AllocateLowPages(TlbMapBytes);
-    m_TLB_WriteMap = (uint32_t *)AllocateLowPages(TlbMapBytes);
+    m_TLB_ReadMap = m_State.TlbReadMap();
+    m_TLB_WriteMap = m_State.TlbWriteMap();
     Reset(false);
     return true;
 }
@@ -358,16 +359,8 @@ void CMipsMemoryVM::FreeMemory()
         m_IMEM = nullptr;
         m_DMEM = nullptr;
     }
-    if (m_TLB_ReadMap)
-    {
-        FreeLowPages(m_TLB_ReadMap, TlbMapBytes);
-        m_TLB_ReadMap = nullptr;
-    }
-    if (m_TLB_WriteMap)
-    {
-        FreeLowPages(m_TLB_WriteMap, TlbMapBytes);
-        m_TLB_WriteMap = nullptr;
-    }
+    m_TLB_ReadMap = nullptr;
+    m_TLB_WriteMap = nullptr;
     CPifRam::Reset();
 }
 
@@ -788,8 +781,19 @@ bool CMipsMemoryVM::LB_NonMemory(uint32_t PAddr, uint32_t* Value, bool /*SignExt
     return true;
 }
 
-bool CMipsMemoryVM::LH_NonMemory(uint32_t PAddr, uint32_t* Value, bool/* SignExtend*/)
+bool CMipsMemoryVM::LH_NonMemory(uint32_t PAddr, uint32_t* Value, bool SignExtend)
 {
+    if (PAddr >= 0x10000000 && PAddr < 0x16000000)
+    {
+        // PAddr comes from a faulting host address, where halfwords are swapped.
+        // The PI starts the word at the halfword address and the CPU still picks
+        // the half by address bit 1, so an address with that bit set reads 2 bytes later.
+        uint32_t Word;
+        LW_NonMemory(((PAddr ^ 2) + 2) & ~3, &Word);
+        *Value = SignExtend ? (uint32_t)(int32_t)(int16_t)(Word >> 16) : Word >> 16;
+        return true;
+    }
+
     *Value = 0;
     return true;
 }
@@ -1413,7 +1417,7 @@ void CMipsMemoryVM::Load32SPRegisters(void)
         m_MemLookupValue.UW[0] = g_Reg->SP_SEMAPHORE_REG;
         g_Reg->SP_SEMAPHORE_REG = 1;
         break;
-    case 0x04080000: m_MemLookupValue.UW[0] = g_Reg->SP_PC_REG; break;
+    case 0x04080000: m_MemLookupValue.UW[0] = g_Reg->SP_PC_REG & 0xFFC; break;
     default:
         m_MemLookupValue.UW[0] = 0;
         if (HaveDebugger())

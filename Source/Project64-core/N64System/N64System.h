@@ -6,6 +6,7 @@
 #include <Project64-core/Settings/N64SystemSettings.h>
 #include <Project64-core/N64System/Profiling.h>
 #include <Project64-core/N64System/LowMemory.h>
+#include <Project64-core/N64System/StateRegion.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Project64-core/N64System/Mips/Audio.h>
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
@@ -37,6 +38,7 @@ class CRecompiler;
 class CN64System :
     public CLogging,
     public CTLB_CB,
+    private CStateRegion,
     private CSystemEvents,
     protected CN64SystemSettings,
     public CGameSettings,
@@ -45,6 +47,8 @@ class CN64System :
 public:
     CN64System(CPlugins * Plugins, uint32_t randomizer_seed, bool SavesReadOnly, bool SyncSystem);
     virtual ~CN64System(void);
+
+    uint8_t * StateBase() const { return CStateRegion::Base(); }
 
     bool  m_EndEmulation;
     SAVE_CHIP_TYPE m_SaveUsing;
@@ -151,7 +155,6 @@ private:
     CN64System    * m_SyncCPU;
     CMipsMemoryVM   m_MMU_VM;   // Memory of the N64
     CTLB            m_TLB;
-    CLowObject<CRegisters, LowTag::Registers> m_RegStorage;
     CRegisters    & m_Reg;
     CMempak         m_Mempak;
     CFramePerSecond m_FPS;
@@ -160,7 +163,6 @@ private:
     CAudio          m_Audio;
     CSpeedLimiter   m_Limiter;
     bool            m_InReset;
-    CLowObject<int32_t, LowTag::NextTimer> m_NextTimerStorage;
     int32_t       & m_NextTimer;
     CSystemTimer    m_SystemTimer;
     bool            m_bCleanFrameBox;

@@ -219,7 +219,12 @@ void CInterpreterCPU::BuildCPU()
     R4300iOp::m_NextInstruction = NORMAL;
     R4300iOp::m_JumpToLocation = 0;
 
-    if (g_Settings->LoadBool(Game_32Bit))
+#if defined(LUNA_JIT_COMPARE) || defined(LUNA_SLJIT)
+    const bool Use32BitCore = false;
+#else
+    const bool Use32BitCore = g_Settings->LoadBool(Game_32Bit);
+#endif
+    if (Use32BitCore)
     {
         m_R4300i_Opcode = R4300iOp32::BuildInterpreter();
     }

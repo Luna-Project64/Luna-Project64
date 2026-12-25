@@ -4,6 +4,7 @@
 #include <Project64-core/N64System/Mips/Register.h>
 #include <Project64-core/N64System/Mips/Disk.h>
 #include <Project64-core/N64System/N64System.h>
+#include <Project64-core/N64System/CompareLog.h>
 #include <Project64-core/3rdParty/zip.h>
 
 CSystemTimer::CSystemTimer(CRegisters &Reg, int32_t & NextTimer) :
@@ -180,6 +181,9 @@ void CSystemTimer::UpdateTimers()
 void CSystemTimer::TimerDone()
 {
     UpdateTimers();
+#ifdef LUNA_JIT_COMPARE
+    CompareLog::TimerEvent(m_Reg, m_NextTimer, m_Current);
+#endif
 
     switch (m_Current)
     {

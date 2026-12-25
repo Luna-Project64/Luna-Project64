@@ -588,7 +588,6 @@ public:
 
     // General registers
     uint32_t    m_PROGRAM_COUNTER;
-    MIPS_DWORD  m_GPR[32];
     uint32_t    m_CP0[33];
     MIPS_DWORD  m_HI;
     MIPS_DWORD  m_LO;
@@ -637,4 +636,8 @@ private:
     bool            m_FirstInterupt;
     CN64System    * m_System;
     CSystemEvents * m_SystemEvents;
+
+public:
+    // Last on purpose, see CStateRegion
+    MIPS_DWORD      m_GPR[32];
 };

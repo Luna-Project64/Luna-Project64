@@ -3,7 +3,11 @@
 #include <Common/SipHash.h>
 #include <Project64-core/N64System/Recompiler/CodeBlock.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
+#ifdef LUNA_SLJIT
+#include <Project64-core/N64System/Recompiler/sljit/SljitRecompilerOps.h>
+#else
 #include <Project64-core/N64System/Recompiler/x86/x86RecompilerOps.h>
+#endif
 #include <Project64-core/N64System/Recompiler/Arm/ArmRecompilerOps.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/Mips/TranslateVaddr.h>
@@ -28,7 +32,9 @@ m_Test(1)
         m_CompiledLocation+=1;
     }
 #endif
-#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
+#if defined(LUNA_SLJIT)
+    m_RecompilerOps = new CSljitRecompilerOps;
+#elif defined(__i386__) || defined(_M_IX86) || defined(DOWS)
     m_RecompilerOps = new CX86RecompilerOps;
 #elif defined(__arm__) || defined(_M_ARM)
     m_RecompilerOps = new CArmRecompilerOps;
@@ -85,7 +91,9 @@ CCodeBlock::~CCodeBlock()
 
     if (m_RecompilerOps != nullptr)
     {
-#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
+#if defined(LUNA_SLJIT)
+        delete (CSljitRecompilerOps *)m_RecompilerOps;
+#elif defined(__i386__) || defined(_M_IX86) || defined(DOWS)
         delete (CX86RecompilerOps *)m_RecompilerOps;
 #endif
         m_RecompilerOps = nullptr;

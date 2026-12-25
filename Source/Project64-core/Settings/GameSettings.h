@@ -21,6 +21,7 @@ public:
     inline static bool bDelayDP(void) { return m_DelayDP; }
     inline static bool bDelaySI(void) { return m_DelaySI; }
     inline static bool bRandomizeSIPIInterrupts(void) { return m_bRandomizeSIPIInterrupts; }
+    inline static bool bAccuratePIDMA(void) { return m_bAccuratePIDMA; }
     inline static uint32_t RdramSize(void) { return m_RdramSize; }
     inline static bool bFixedAudio(void) { return m_bFixedAudio; }
     inline static bool bSyncToAudio(void) { return m_bSyncToAudio; }
@@ -59,6 +60,7 @@ private:
     static bool m_DelayDP;
     static bool m_DelaySI;
     static bool m_bRandomizeSIPIInterrupts;
+    static bool m_bAccuratePIDMA;
     static uint32_t m_RdramSize;
     static bool m_bFixedAudio;
     static bool m_bSyncToAudio;

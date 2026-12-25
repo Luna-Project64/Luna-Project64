@@ -3,7 +3,9 @@
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Common/MemoryManagement.h>
+#ifndef LUNA_SLJIT
 #include <Project64-core/N64System/Recompiler/x86/HeavensGate.h>
+#endif
 
 CRecompMemory::CRecompMemory() :
 m_RecompCode(nullptr),
@@ -25,7 +27,9 @@ CRecompMemory::~CRecompMemory()
 bool CRecompMemory::AllocateMemory()
 {
     WriteTrace(TraceRecompiler, TraceDebug, "Start");
+#ifndef LUNA_SLJIT
     HeavensGate::Initialize();
+#endif
     uint8_t * RecompCodeBase = (uint8_t *)AllocateAddressSpace(MaxCompileBufferSize + 4);
     WriteTrace(TraceRecompiler, TraceDebug, "RecompCodeBase = %X", RecompCodeBase);
     if (RecompCodeBase == nullptr)
@@ -53,7 +57,7 @@ bool CRecompMemory::AllocateMemory()
 void CRecompMemory::CheckRecompMem()
 {
     uint32_t Size = (uint32_t)((uint8_t *)m_RecompPos - (uint8_t *)m_RecompCode);
-    if ((Size + 0x20000) < m_RecompSize)
+    if ((Size + MaxBlockSize) < m_RecompSize)
     {
         return;
     }

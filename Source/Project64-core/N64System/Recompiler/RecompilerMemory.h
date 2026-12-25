@@ -14,6 +14,15 @@ protected:
 
 public:
     uint8_t** RecompPos() { return &m_RecompPos; }
+    const uint8_t * CodeStart() const { return m_RecompCode; }
+    const uint8_t * CodeEnd() const { return m_RecompCode + m_RecompSize; }
+
+    // Free space guaranteed when compiling a block starts
+#ifdef LUNA_SLJIT
+    enum { MaxBlockSize = 0x80000 };
+#else
+    enum { MaxBlockSize = 0x20000 };
+#endif
 
 private:
     CRecompMemory(const CRecompMemory&);

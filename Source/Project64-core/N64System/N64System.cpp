@@ -26,6 +26,7 @@
 #ifdef RETROACHIEVEMENTS
 #include <Project64-core/RetroAchievements.h>
 #include "../../../RAInterface/RA_Interface.h"
+#include "CompareLog.h"
 #endif
 
 #pragma warning(disable : 4355) // Disable 'this' : used in base member initializer list
@@ -59,21 +60,19 @@ static CPath StateZipFile(const std::string & SaveFile)
 }
 
 CN64System::CN64System(CPlugins * Plugins, uint32_t randomizer_seed, bool SavesReadOnly, bool SyncSystem) :
-    CSystemEvents(this, Plugins),
+    CSystemEvents(this, Plugins, CStateRegion::DoSomething()),
     m_EndEmulation(false),
     m_SaveUsing((SAVE_CHIP_TYPE)g_Settings->LoadDword(Game_SaveChip)),
     m_Plugins(Plugins),
     m_SyncCPU(nullptr),
     m_SyncPlugins(nullptr),
-    m_MMU_VM(SavesReadOnly),
+    m_MMU_VM(SavesReadOnly, *this),
     //m_Cheats(m_MMU_VM),
     m_TLB(this),
-    m_RegStorage(this, static_cast<CSystemEvents *>(this)),
-    m_Reg(m_RegStorage.Get()),
+    m_Reg(CreateRegisters(this, static_cast<CSystemEvents *>(this))),
     m_Recomp(nullptr),
     m_InReset(false),
-    m_NextTimerStorage(0),
-    m_NextTimer(m_NextTimerStorage.Get()),
+    m_NextTimer(CStateRegion::NextTimer()),
     m_SystemTimer(m_Reg, m_NextTimer),
     m_bCleanFrameBox(true),
     m_RspBroke(true),
@@ -627,11 +626,20 @@ static void StopInputDelayer()
     delete Delayer;
 }
 
+static uint32_t RandomSeed()
+{
+#ifdef LUNA_JIT_COMPARE
+    return 1;
+#else
+    return (uint32_t)time(nullptr);
+#endif
+}
+
 void CN64System::RunLoadedImage(void)
 {
     WriteTrace(TraceN64System, TraceDebug, "Start");
     g_SummerCart = new CSummerCart();
-    g_BaseSystem = new CN64System(g_Plugins, (uint32_t)time(nullptr), false, false);
+    g_BaseSystem = new CN64System(g_Plugins, RandomSeed(), false, false);
     g_InputDelayerIncompatibleSettingsNotified = false;
 
     if (g_BaseSystem)
@@ -1351,6 +1359,15 @@ void CN64System::ExecuteCPU()
         gRecomp = true;
         cpuType = (CPU_TYPE)g_Settings->LoadDword(Game_CpuType);
     }
+
+#ifdef LUNA_JIT_COMPARE
+    CompareLog::Start();
+    if (CompareLog::ForcedCpu() != CompareLog::Cpu::FromSettings)
+    {
+        gRecomp = CompareLog::ForcedCpu() == CompareLog::Cpu::Recompiler;
+        cpuType = gRecomp ? CPU_Recompiler : CPU_Interpreter;
+    }
+#endif
 
     DisplayEmulationStarted();
     switch (cpuType)

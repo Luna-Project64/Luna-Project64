@@ -4,6 +4,10 @@
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/N64System.h>
+#ifdef LUNA_SLJIT
+#include <Project64-core/N64System/Recompiler/sljit/FaultRedirect.h>
+#include <algorithm>
+#endif
 #ifndef _WIN32
 #include <stdlib.h>
 #endif
@@ -550,6 +554,12 @@ bool CMipsMemoryVM::LocateAMD64Register(const AMD64_CONTEXT & context, uint8_t i
 
 bool CMipsMemoryVM::ReadAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t & value)
 {
+    if (index >= R_XMM0 && index <= R_XMM15)
+    {
+        memcpy(&value, context.Xmm[index - R_XMM0], sizeof(value));
+        return true;
+    }
+
     uint64_t * slot;
     unsigned bits, shift;
     if (!LocateAMD64Register(context, index, slot, bits, shift))
@@ -562,6 +572,15 @@ bool CMipsMemoryVM::ReadAMD64Register(const AMD64_CONTEXT & context, uint8_t ind
 
 bool CMipsMemoryVM::WriteAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t value)
 {
+    // Scalar loads clear the rest of the register
+    if (index >= R_XMM0 && index <= R_XMM15)
+    {
+        uint8_t * xmm = context.Xmm[index - R_XMM0];
+        memset(xmm, 0, 16);
+        memcpy(xmm, &value, sizeof(value));
+        return true;
+    }
+
     uint64_t * slot;
     unsigned bits, shift;
     if (!LocateAMD64Register(context, index, slot, bits, shift))
@@ -627,7 +646,10 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         return false;
     }
 
-    if (size_t storeSize = VectorStoreSize(inst))
+    // Only protected memory can be written after a retry, a hardware register would fault forever
+    const bool backedByMemory = MemAddress < g_MMU->RdramSize() || (MemAddress >= 0x04000000 && MemAddress < 0x04002000);
+    size_t storeSize = VectorStoreSize(inst);
+    if (storeSize != 0 && backedByMemory)
     {
         for (uint64_t page = (MemAddress & ~0xFFFULL); page < MemAddress + storeSize; page += 0x1000)
         {
@@ -636,8 +658,8 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         return true;
     }
 
-    // mov [mem], reg / mov [mem], imm
-    if (I_MOV == inst.opcode
+    // mov [mem], reg / mov [mem], imm / movss [mem], xmm
+    if ((I_MOV == inst.opcode || I_MOVSS == inst.opcode)
      && inst.opsNo >= 2
      && (inst.ops[0].type == O_SMEM || inst.ops[0].type == O_MEM || inst.ops[0].type == O_DISP))
     {
@@ -726,9 +748,9 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         return true;
     }
 
-    // mov reg, [mem] / movzx reg, [mem] / movsx reg, [mem] / movsxd reg, [mem]
+    // mov reg, [mem] / movzx reg, [mem] / movsx reg, [mem] / movsxd reg, [mem] / movss xmm, [mem]
     bool signExtended = I_MOVSX == inst.opcode || I_MOVSXD == inst.opcode;
-    if ((I_MOV == inst.opcode || I_MOVZX == inst.opcode || signExtended)
+    if ((I_MOV == inst.opcode || I_MOVZX == inst.opcode || I_MOVSS == inst.opcode || signExtended)
      && inst.opsNo >= 2 && inst.ops[0].type == O_REG
      && (inst.ops[1].type == O_SMEM || inst.ops[1].type == O_MEM || inst.ops[1].type == O_DISP))
     {
@@ -1270,25 +1292,13 @@ void CMipsMemoryVM::segv_handler(int signal, siginfo_t *siginfo, void *sigcontex
 }
 
 #else
-#if notyet
+#if defined(_M_X64)
 template <typename Context>
 static void FillAMD64VectorContext(Context & context, PCONTEXT record)
 {
     for (int i = 0; i < 16; i++)
     {
         context.Xmm[i] = (uint8_t *)&record->FltSave.XmmRegisters[i];
-        context.YmmHigh[i] = nullptr;
-    }
-
-    DWORD featureLength = 0;
-    uint8_t * avx = (uint8_t *)LocateXStateFeature(record, XSTATE_AVX, &featureLength);
-    if (avx == nullptr || featureLength < 16 * 16)
-    {
-        return;
-    }
-    for (int i = 0; i < 16; i++)
-    {
-        context.YmmHigh[i] = avx + i * 16;
     }
 }
 #endif
@@ -1328,9 +1338,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     context.R13 = (uint64_t*)&lpEP->ContextRecord->R13;
     context.R14 = (uint64_t*)&lpEP->ContextRecord->R14;
     context.R15 = (uint64_t*)&lpEP->ContextRecord->R15;
-#if notyet
     FillAMD64VectorContext(context, lpEP->ContextRecord);
-#endif
     if (FilterAMD64Exception(MemAddress, context))
 #else
     X86_CONTEXT context;
@@ -1363,6 +1371,24 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     // Convert the pointer since we are not having win32 structures in headers
     LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
     uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+
+#ifdef LUNA_SLJIT
+    const uint8_t * Rip = (const uint8_t *)lpEP->ContextRecord->Rip;
+    if (dwExptCode == EXCEPTION_ACCESS_VIOLATION && g_Recompiler != nullptr && Rip >= g_Recompiler->CodeStart() && Rip < g_Recompiler->CodeEnd())
+    {
+        // RDRAM only faults on writes to pages protected because of recompiled code
+        if (MemAddress < g_MMU->RdramSize())
+        {
+            g_Recompiler->ClearRecompCode_Phys(MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+        const uint8_t * SearchEnd = std::min(Rip + CRecompMemory::MaxBlockSize, g_Recompiler->CodeEnd());
+        if (FaultRedirect::Redirect(lpEP->ContextRecord->Rip, g_Recompiler->CodeStart(), SearchEnd))
+        {
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    }
+#endif
 
     bool filtered;
     if (lpEP->ContextRecord->SegCs == 0x23)
@@ -1404,9 +1430,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         context.R13 = (uint64_t*)&lpEP->ContextRecord->R13;
         context.R14 = (uint64_t*)&lpEP->ContextRecord->R14;
         context.R15 = (uint64_t*)&lpEP->ContextRecord->R15;
-#if notyet
         FillAMD64VectorContext(context, lpEP->ContextRecord);
-#endif
         filtered = FilterAMD64Exception(MemAddress, context);
     }
 
