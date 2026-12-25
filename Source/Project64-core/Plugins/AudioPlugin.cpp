@@ -12,6 +12,7 @@
 
 CAudioPlugin::CAudioPlugin() :
     AiLenChanged(nullptr),
+    LunaAiSamples(nullptr),
     AiReadLength(nullptr),
     ProcessAList(nullptr),
     m_hAudioThread(nullptr),
@@ -35,6 +36,7 @@ bool CAudioPlugin::LoadFunctions(void)
     LoadFunction(InitiateAudio);
     LoadFunction(AiDacrateChanged);
     LoadFunction(AiLenChanged);
+    LoadFunction(LunaAiSamples);
     LoadFunction(AiReadLength);
     LoadFunction(AiUpdate);
     LoadFunction(ProcessAList);
@@ -176,6 +178,7 @@ void CAudioPlugin::UnloadPluginDetails(void)
 #endif
     AiDacrateChanged = nullptr;
     AiLenChanged = nullptr;
+    LunaAiSamples = nullptr;
     AiReadLength = nullptr;
     AiUpdate = nullptr;
     ProcessAList = nullptr;

@@ -16,6 +16,7 @@ public:
     void  LenChanged        ();
     void  InterruptTimerDone();
     void  BusyTimerDone     ();
+    void  SendPlayedSamples ();
     void  Reset             ();
     void  SetViIntr         ( uint32_t VI_INTR_TIME );
     void  SetFrequency      ( uint32_t Dacrate, uint32_t System );
@@ -24,7 +25,13 @@ private:
     CAudio(const CAudio&);
     CAudio& operator=(const CAudio&);
 
+    uint32_t  TakeBufferAddress ();
+    void      SendSamples       ( uint32_t BytesLeft );
+
     uint32_t  m_SecondBuff;
+    uint32_t  m_SecondAddr;
+    uint32_t  m_PlayAddr;
+    uint32_t  m_PlayLeft;
     uint32_t  m_Status;
     uint32_t  m_BytesPerSecond;
     int32_t   m_CountsPerByte;

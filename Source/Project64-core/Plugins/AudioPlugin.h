@@ -11,6 +11,8 @@ public:
     bool Initiate(CN64System * System, RenderWindow * Window);
 
     void(CALL *AiLenChanged)(void);
+    void(CALL *LunaAiSamples)(const uint8_t * Samples, uint32_t Length);
+
     uint32_t(CALL *AiReadLength)(void);
     void(CALL *ProcessAList)(void);
 

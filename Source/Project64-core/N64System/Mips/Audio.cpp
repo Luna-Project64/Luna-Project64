@@ -2,6 +2,8 @@
 #include <Project64-core/N64System/Mips/Audio.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/N64System.h>
+#include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
+#include <algorithm>
 
 CAudio::CAudio()
 {
@@ -16,6 +18,9 @@ void CAudio::Reset()
 {
 	m_DelayedCarry = 0;
     m_SecondBuff = 0;
+    m_SecondAddr = 0;
+    m_PlayAddr = 0;
+    m_PlayLeft = 0;
     m_Status = 0;
     m_BytesPerSecond = 0;
     m_CountsPerByte = g_System->AiCountPerBytes(); // Should be calculated, see below, instead allow from user settings
@@ -26,6 +31,7 @@ void CAudio::Reset()
 uint32_t CAudio::GetLength()
 {
     WriteTrace(TraceAudio, TraceDebug, "Start (m_SecondBuff = %d)", m_SecondBuff);
+    SendPlayedSamples();
     uint32_t TimeLeft = g_SystemTimer->GetTimer(CSystemTimer::AiTimerInterrupt), Res = 0;
     if (TimeLeft > 0)
     {
@@ -60,11 +66,14 @@ void CAudio::LenChanged()
                 {
                     WriteTrace(TraceAudio, TraceDebug, "Set timer  AI_LEN_REG: %d m_CountsPerByte: %d", g_Reg->AI_LEN_REG, m_CountsPerByte);
                     g_SystemTimer->SetTimer(CSystemTimer::AiTimerInterrupt, g_Reg->AI_LEN_REG * m_CountsPerByte, false);
+                    m_PlayAddr = TakeBufferAddress();
+                    m_PlayLeft = g_Reg->AI_LEN_REG & ~7;
                 }
                 else
                 {
                     WriteTrace(TraceAudio, TraceDebug, "Increasing second buffer (m_SecondBuff %d Increase: %d)", m_SecondBuff, g_Reg->AI_LEN_REG);
                     m_SecondBuff += g_Reg->AI_LEN_REG;
+                    m_SecondAddr = TakeBufferAddress();
                     m_Status |= ai_full;
                 }
             }
@@ -80,10 +89,12 @@ void CAudio::LenChanged()
         g_SystemTimer->StopTimer(CSystemTimer::AiTimerBusy);
         g_SystemTimer->StopTimer(CSystemTimer::AiTimerInterrupt);
         m_SecondBuff = 0;
+        m_PlayLeft = 0;
         m_Status = 0;
     }
 
-    if (g_Plugins->Audio()->AiLenChanged != nullptr)
+    bool Streamed = g_Reg->AI_LEN_REG != 0 && g_Plugins->Audio()->LunaAiSamples != nullptr;
+    if (!Streamed && g_Plugins->Audio()->AiLenChanged != nullptr)
     {
         WriteTrace(TraceAudio, TraceDebug, "Calling plugin AiLenChanged");
         g_Plugins->Audio()->AiLenChanged();
@@ -95,12 +106,15 @@ void CAudio::LenChanged()
 void CAudio::InterruptTimerDone()
 {
     WriteTrace(TraceAudio, TraceDebug, "Start (m_SecondBuff = %d)", m_SecondBuff);
+    SendSamples(0);
     m_Status &= ~ai_full;
     g_Reg->MI_INTR_REG |= MI_INTR_AI;
     g_Reg->CheckInterrupts();
     if (m_SecondBuff != 0)
     {
         g_SystemTimer->SetTimer(CSystemTimer::AiTimerInterrupt, m_SecondBuff * m_CountsPerByte, false);
+        m_PlayAddr = m_SecondAddr;
+        m_PlayLeft = m_SecondBuff & ~7;
         m_SecondBuff = 0;
     }
     else
@@ -115,6 +129,39 @@ void CAudio::BusyTimerDone()
     WriteTrace(TraceAudio, TraceDebug, "Start (m_SecondBuff = %d)", m_SecondBuff);
     g_Notify->BreakPoint(__FILE__, __LINE__);
     m_Status &= ~ai_busy;
+}
+
+uint32_t CAudio::TakeBufferAddress()
+{
+    // Hardware bug: a buffer that ends on an 8 KB boundary moves the next one by 8 KB
+    uint32_t Address = (g_Reg->AI_DRAM_ADDR_REG & 0x00FFFFF8) + (m_DelayedCarry ? 0x2000 : 0);
+    m_DelayedCarry = ((Address + (g_Reg->AI_LEN_REG & ~7)) & 0x1FFF) == 0;
+    return Address;
+}
+
+// Games may refill a buffer while it plays, so its content is only final once it was played
+void CAudio::SendPlayedSamples()
+{
+    if (m_PlayLeft != 0)
+    {
+        SendSamples((g_SystemTimer->GetTimer(CSystemTimer::AiTimerInterrupt) / m_CountsPerByte) & ~7);
+    }
+}
+
+void CAudio::SendSamples(uint32_t BytesLeft)
+{
+    if (m_PlayLeft <= BytesLeft)
+    {
+        return;
+    }
+    uint32_t Length = m_PlayLeft - BytesLeft;
+    uint32_t RdramSize = g_MMU->RdramSize();
+    if (g_Plugins->Audio()->LunaAiSamples != nullptr && m_PlayAddr < RdramSize)
+    {
+        g_Plugins->Audio()->LunaAiSamples(g_MMU->Rdram() + m_PlayAddr, std::min(Length, RdramSize - m_PlayAddr));
+    }
+    m_PlayAddr += Length;
+    m_PlayLeft = BytesLeft;
 }
 
 void CAudio::SetViIntr(uint32_t VI_INTR_TIME)
@@ -140,6 +187,7 @@ void CAudio::SetFrequency(uint32_t Dacrate, uint32_t System)
 
     //nBlockAlign = 16 / 8 * 2;
     m_BytesPerSecond = Frequency * 4;
+    m_DelayedCarry = 0;
     //m_BytesPerSecond = 194532;
     //m_BytesPerSecond = 128024;
 

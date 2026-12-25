@@ -184,6 +184,7 @@ void CSystemTimer::TimerDone()
 #ifdef LUNA_JIT_COMPARE
     CompareLog::TimerEvent(m_Reg, m_NextTimer, m_Current);
 #endif
+    g_Audio->SendPlayedSamples();
 
     switch (m_Current)
     {
