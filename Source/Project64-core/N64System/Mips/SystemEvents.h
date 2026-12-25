@@ -59,7 +59,7 @@ class CSystemEvents
     typedef std::vector<SystemEvent> EventList;
 
 protected:
-    CSystemEvents(CN64System * System, CPlugins * Plugins);
+    CSystemEvents(CN64System * System, CPlugins * Plugins, int32_t & DoSomething);
     virtual ~CSystemEvents();
 
 public:
@@ -81,7 +81,6 @@ private:
     CN64System    * m_System;
     CPlugins      * m_Plugins;
     EventList       m_Events;
-    CLowObject<int32_t, LowTag::DoSomething> m_bDoSomethingStorage;
     int32_t       & m_bDoSomething;
     CriticalSection m_CS;
 };

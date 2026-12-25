@@ -102,7 +102,7 @@ static bool destroyShadowRam(void)
 
 #pragma warning(disable:4355) // Disable 'this' : used in base member initializer list
 
-CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly) :
+CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly, CStateRegion & State) :
     CPifRam(SavesReadOnly),
     CFlashram(SavesReadOnly),
     CSram(SavesReadOnly),
@@ -118,6 +118,7 @@ CMipsMemoryVM::CMipsMemoryVM(bool SavesReadOnly) :
     m_FieldSerration(0),
     m_TLB_ReadMap(nullptr),
     m_TLB_WriteMap(nullptr),
+    m_State(State),
     m_RDRAM(nullptr),
     m_DMEM(nullptr),
     m_IMEM(nullptr),
@@ -306,8 +307,8 @@ bool CMipsMemoryVM::Initialize(bool SyncSystem)
 
     CPifRam::Reset();
 
-    m_TLB_ReadMap = (uint32_t *)AllocateLowPages(TlbMapBytes);
-    m_TLB_WriteMap = (uint32_t *)AllocateLowPages(TlbMapBytes);
+    m_TLB_ReadMap = m_State.TlbReadMap();
+    m_TLB_WriteMap = m_State.TlbWriteMap();
     Reset(false);
     return true;
 }
@@ -358,16 +359,8 @@ void CMipsMemoryVM::FreeMemory()
         m_IMEM = nullptr;
         m_DMEM = nullptr;
     }
-    if (m_TLB_ReadMap)
-    {
-        FreeLowPages(m_TLB_ReadMap, TlbMapBytes);
-        m_TLB_ReadMap = nullptr;
-    }
-    if (m_TLB_WriteMap)
-    {
-        FreeLowPages(m_TLB_WriteMap, TlbMapBytes);
-        m_TLB_WriteMap = nullptr;
-    }
+    m_TLB_ReadMap = nullptr;
+    m_TLB_WriteMap = nullptr;
     CPifRam::Reset();
 }
 

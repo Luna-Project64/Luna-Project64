@@ -2,6 +2,7 @@
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
 #include "TranslateVaddr.h"
 #include <Project64-core/N64System/LowMemory.h>
+#include <Project64-core/N64System/StateRegion.h>
 #include <Project64-core/N64System/Recompiler/RecompilerOps.h>
 #include <Project64-core/N64System/Interpreter/InterpreterOps.h>
 #include <Project64-core/N64System/Mips/PifRam.h>
@@ -47,7 +48,7 @@ class CMipsMemoryVM :
     private CDMA
 {
 public:
-    CMipsMemoryVM(bool SavesReadOnly);
+    CMipsMemoryVM(bool SavesReadOnly, CStateRegion & State);
     ~CMipsMemoryVM();
 
     static void ReserveMemory();
@@ -257,10 +258,10 @@ private:
     // Big look up table to quickly translate the TLB to real memory addresses
     uint32_t * m_TLB_ReadMap;
     uint32_t * m_TLB_WriteMap;
+    CStateRegion & m_State;
 
     static uint8_t * TlbHostAddress(uint32_t Map, uint32_t VAddr) { return (uint8_t *)(uintptr_t)(uint32_t)(Map + VAddr); }
     static uint32_t TlbMapEntry(const uint8_t * Host, uint32_t VAddr) { return (uint32_t)(uintptr_t)Host - VAddr; }
-    static const size_t TlbMapBytes = 0x100000 * sizeof(uint32_t);
 
     static uint32_t & m_MemLookupAddress;
     static MIPS_DWORD & m_MemLookupValue;

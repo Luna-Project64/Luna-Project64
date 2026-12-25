@@ -81,13 +81,10 @@ private:
 
 enum class LowTag
 {
-    Registers,
-    NextTimer,
     TLBLoadAddress,
     TLBStoreAddress,
     MemoryStack,
     HalfLine,
-    DoSomething,
 };
 
 template <class T, LowTag Tag>
