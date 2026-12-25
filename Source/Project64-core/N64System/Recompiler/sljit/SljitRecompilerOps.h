@@ -4,7 +4,7 @@
 #include <Project64-core/Settings/DebugSettings.h>
 #include <Project64-core/Settings/N64SystemSettings.h>
 #include <Project64-core/Settings/RecompilerSettings.h>
-#include <sljit/sljit_src/sljitLir.h>
+#include "SljitLir.h"
 
 #include <functional>
 #include <map>
@@ -259,6 +259,19 @@ private:
     void Commit(uint32_t Reg, sljit_s32 HostReg);
     void CommitSigned32(uint32_t Reg, sljit_s32 HostReg);
 
+    // Register cache
+    static sljit_s32 HostGpr(size_t Slot);
+    size_t AllocateGpr(uint32_t Reg);
+    void StoreGpr(const CRegInfo & RegSet, size_t Slot);
+    void LoadGpr(const CRegInfo & RegSet, size_t Slot);
+    void StoreDirty(const CRegInfo & RegSet);
+    void WriteBack(CRegInfo & RegSet);
+    void DropClobbered(uint32_t WrittenReg);
+    void ReloadClobbered(const CRegInfo & RegSet, uint32_t WrittenReg);
+    static bool CanLinkDirectly(const CRegInfo & From, const CRegInfo & To);
+    void SyncWorkingSet(const CRegInfo & To, uint32_t TargetPC);
+    CRegInfo LoopRegisters(const CRegInfo & Enter, uint32_t LastPC) const;
+
     // N64 floating point registers, Temp gets clobbered
     Operand FprS(uint32_t Reg, sljit_s32 Temp);
     Operand FprD(uint32_t Reg, sljit_s32 Temp);
@@ -288,15 +301,15 @@ private:
     void EmitExit(uint32_t PC);
     void EmitTimerCheck(uint32_t TargetPC);
     void EmitPermLoop(uint32_t PC);
-    void CallInterpreter(uint32_t Flags);
-    void Interpret();
+    void CallInterpreter(OPCODE Opcode, uint32_t PC, uint32_t Cycles, uint32_t Flags);
+    void Interpret(uint32_t Flags = 0);
     void InterpretExactTimer();
     uint32_t DelaySlotFlags() const;
     void ReturnIfSet();
 
     // Leaves the host address in SLJIT_R0, clobbers SLJIT_R1
     MemoryAccess EmitAddress(Access Type, uint32_t Swizzle);
-    void AddColdAccess(const MemoryAccess & Memory);
+    void AddColdAccess(const MemoryAccess & Memory, const CRegInfo & Before, uint32_t LoadedReg);
     bool InterpretMemory(Access Type) const;
     void Load(sljit_s32 Op, uint32_t Swizzle);
     void Store(sljit_s32 Op, uint32_t Swizzle);
@@ -326,6 +339,7 @@ private:
     bool m_EarlyTarget = false;
     bool m_JumpTestsTimer = false;
 
+    bool m_CacheRegisters = false;
     sljit_compiler * m_Compiler = nullptr;
     std::map<const CCodeSection *, sljit_label *> m_SectionLabels;
     std::vector<sljit_jump *> m_ExitJumps;

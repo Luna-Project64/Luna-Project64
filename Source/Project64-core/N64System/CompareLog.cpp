@@ -75,6 +75,12 @@ CompareLog::Cpu CompareLog::ForcedCpu()
     _exit(2);
 }
 
+bool CompareLog::RegisterCache()
+{
+    static const bool Enabled = EnvNumber("LUNA_COMPARE_NO_CACHE") == 0;
+    return Enabled;
+}
+
 void CompareLog::Start()
 {
     if (g_BenchmarkEvents == 0 && (g_BenchmarkEvents = EnvNumber("LUNA_COMPARE_BENCHMARK")) != 0)

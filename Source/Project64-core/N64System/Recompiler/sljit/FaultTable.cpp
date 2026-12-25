@@ -9,7 +9,7 @@ CFaultTable g_FaultTable;
 #include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
 #include <Project64-core/N64System/SystemGlobals.h>
-#include <sljit/sljit_src/sljitLir.h>
+#include "SljitLir.h"
 
 #include <stdio.h>
 #include <unistd.h>
