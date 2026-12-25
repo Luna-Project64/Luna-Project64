@@ -260,10 +260,12 @@ private:
     void CommitSigned32(uint32_t Reg, sljit_s32 HostReg);
 
     // Register cache
-    static sljit_s32 HostGpr(size_t Slot);
-    size_t AllocateGpr(uint32_t Reg);
-    void StoreGpr(const CRegInfo & RegSet, size_t Slot);
-    void LoadGpr(const CRegInfo & RegSet, size_t Slot);
+    typedef CRegInfo::Bank Bank;
+    static sljit_s32 HostReg(Bank Type, size_t Slot);
+    size_t Allocate(Bank Type, uint32_t Reg);
+    void StoreSlot(const CRegInfo & RegSet, Bank Type, size_t Slot);
+    void LoadSlot(const CRegInfo & RegSet, Bank Type, size_t Slot);
+    void MoveSlot(Bank Type, size_t To, size_t From);
     void StoreDirty(const CRegInfo & RegSet);
     void WriteBack(CRegInfo & RegSet);
     void DropClobbered(uint32_t WrittenReg);
@@ -272,9 +274,16 @@ private:
     void SyncWorkingSet(const CRegInfo & To, uint32_t TargetPC);
     CRegInfo LoopRegisters(const CRegInfo & Enter, uint32_t LastPC) const;
 
-    // N64 floating point registers, Temp gets clobbered
-    Operand FprS(uint32_t Reg, sljit_s32 Temp);
-    Operand FprD(uint32_t Reg, sljit_s32 Temp);
+    // N64 floating point registers. Temp or R3 gets clobbered.
+    Operand FprMemory(uint32_t Reg, bool Double, sljit_s32 Temp);
+    Operand FprSrc(uint32_t Reg, bool Double, sljit_s32 Temp = SLJIT_R1);
+    void FprSources(Operand & Source1, Operand & Source2, bool Double);
+    sljit_s32 FprDest(uint32_t Reg, bool Double);
+    void FprCommit(uint32_t Reg, bool Double, sljit_s32 HostReg);
+    void FprToHost(sljit_s32 HostReg, uint32_t Reg, bool Double);
+    void HostToFpr(uint32_t Reg, bool Double, sljit_s32 HostReg);
+    void Convert(sljit_s32 Op, bool FromDouble, bool ToDouble);
+    void ConvertInteger(sljit_s32 Op, bool FromDouble, bool ToDouble);
 
     void Op1(sljit_s32 Op, Operand Dst, Operand Source);
     void Op2(sljit_s32 Op, Operand Dst, Operand Source1, Operand Source2);

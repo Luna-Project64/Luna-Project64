@@ -26,9 +26,16 @@ namespace
 
     // The first saved register is Base, the first scratch registers are temporaries
     constexpr size_t SavedSlots = SavedCount - 1;
-    constexpr size_t GprSlots = SavedSlots + ScratchCount - TempCount;
-    static_assert(GprSlots >= 4 && GprSlots <= CRegInfo::MaxSlots, "An opcode needs up to three cached registers");
-    constexpr sljit_s32 FloatCount = 2;
+    constexpr sljit_s32 FloatTempCount = 1;
+    constexpr sljit_s32 FloatCount = SLJIT_NUMBER_OF_SCRATCH_FLOAT_REGISTERS;
+    constexpr size_t SlotCount[CRegInfo::BankCount] =
+    {
+        SavedSlots + ScratchCount - TempCount,
+        FloatCount - FloatTempCount,
+    };
+    static_assert(SlotCount[CRegInfo::Gpr] >= 4 && SlotCount[CRegInfo::Fpr] >= 4, "An opcode needs up to three cached registers");
+    static_assert(SlotCount[CRegInfo::Gpr] <= CRegInfo::MaxSlots && SlotCount[CRegInfo::Fpr] <= CRegInfo::MaxSlots, "Too many registers");
+    constexpr CRegInfo::Bank Banks[] = { CRegInfo::Gpr, CRegInfo::Fpr };
 
     // Values kept over a delay slot
     constexpr sljit_sw LocalCondition = 0;
@@ -116,6 +123,65 @@ namespace
         return Rs;
     }
 
+    struct FloatOperands
+    {
+        uint8_t Read[2];
+        uint8_t Written;
+    };
+
+    // Opcodes left to the interpreter are not included, they do not use the cache
+    FloatOperands FloatRegisters(OPCODE Opcode)
+    {
+        const bool Double = Opcode.fmt == R4300i_COP1_D || Opcode.fmt == R4300i_COP1_L;
+        const uint8_t Fs = CRegInfo::FprId(Opcode.fs, Double), Ft = CRegInfo::FprId(Opcode.ft, Double);
+        switch (Opcode.op)
+        {
+        case R4300i_LWC1: return { {}, CRegInfo::FprId(Opcode.ft, false) };
+        case R4300i_LDC1: return { {}, CRegInfo::FprId(Opcode.ft, true) };
+        case R4300i_SWC1: return { { CRegInfo::FprId(Opcode.ft, false) }, 0 };
+        case R4300i_SDC1: return { { CRegInfo::FprId(Opcode.ft, true) }, 0 };
+        case R4300i_CP1: break;
+        default: return {};
+        }
+        switch (Opcode.fmt)
+        {
+        case R4300i_COP1_MF: return { { CRegInfo::FprId(Opcode.fs, false) }, 0 };
+        case R4300i_COP1_DMF: return { { CRegInfo::FprId(Opcode.fs, true) }, 0 };
+        case R4300i_COP1_MT: return { {}, CRegInfo::FprId(Opcode.fs, false) };
+        case R4300i_COP1_DMT: return { {}, CRegInfo::FprId(Opcode.fs, true) };
+        case R4300i_COP1_S:
+        case R4300i_COP1_D:
+        case R4300i_COP1_W:
+        case R4300i_COP1_L:
+            break;
+        default: return {};
+        }
+        if (Opcode.funct >= R4300i_COP1_FUNCT_C_F)
+        {
+            return { { Fs, Ft }, 0 };
+        }
+        switch (Opcode.funct)
+        {
+        case R4300i_COP1_FUNCT_ADD:
+        case R4300i_COP1_FUNCT_SUB:
+        case R4300i_COP1_FUNCT_MUL:
+        case R4300i_COP1_FUNCT_DIV:
+            return { { Fs, Ft }, CRegInfo::FprId(Opcode.fd, Double) };
+        case R4300i_COP1_FUNCT_SQRT:
+        case R4300i_COP1_FUNCT_ABS:
+        case R4300i_COP1_FUNCT_MOV:
+        case R4300i_COP1_FUNCT_NEG:
+            return { { Fs }, CRegInfo::FprId(Opcode.fd, Double) };
+        case R4300i_COP1_FUNCT_TRUNC_W:
+        case R4300i_COP1_FUNCT_CVT_W:
+        case R4300i_COP1_FUNCT_CVT_S:
+            return { { Fs }, CRegInfo::FprId(Opcode.fd, false) };
+        case R4300i_COP1_FUNCT_CVT_D:
+            return { { Fs }, CRegInfo::FprId(Opcode.fd, true) };
+        }
+        return {};
+    }
+
     bool DelaySlotSetsCondition(uint32_t PC)
     {
         OPCODE Opcode;
@@ -152,14 +218,14 @@ CSljitRecompilerOps::Operand CSljitRecompilerOps::Src(uint32_t Reg)
     {
         return State(&g_Reg->m_GPR[Reg]);
     }
-    size_t Slot = m_RegWorkingSet.FindGpr(Reg);
+    size_t Slot = m_RegWorkingSet.Find(CRegInfo::Gpr, Reg);
     if (Slot == CRegInfo::NoSlot)
     {
-        Slot = AllocateGpr(Reg);
-        LoadGpr(m_RegWorkingSet, Slot);
+        Slot = Allocate(CRegInfo::Gpr, Reg);
+        LoadSlot(m_RegWorkingSet, CRegInfo::Gpr, Slot);
     }
-    m_RegWorkingSet.Touch(Slot);
-    return Host(HostGpr(Slot));
+    m_RegWorkingSet.Touch(CRegInfo::Gpr, Slot);
+    return Host(HostReg(CRegInfo::Gpr, Slot));
 }
 
 /*
@@ -173,20 +239,20 @@ sljit_s32 CSljitRecompilerOps::Dest(uint32_t Reg)
     {
         return SLJIT_R0;
     }
-    size_t Slot = m_RegWorkingSet.FindGpr(Reg);
+    size_t Slot = m_RegWorkingSet.Find(CRegInfo::Gpr, Reg);
     if (Slot == CRegInfo::NoSlot)
     {
-        Slot = AllocateGpr(Reg);
+        Slot = Allocate(CRegInfo::Gpr, Reg);
     }
-    m_RegWorkingSet.Touch(Slot);
-    return HostGpr(Slot);
+    m_RegWorkingSet.Touch(CRegInfo::Gpr, Slot);
+    return HostReg(CRegInfo::Gpr, Slot);
 }
 
 void CSljitRecompilerOps::Commit(uint32_t Reg, sljit_s32 HostReg)
 {
     if (m_CacheRegisters)
     {
-        m_RegWorkingSet.m_Gpr[m_RegWorkingSet.FindGpr(Reg)].Dirty = true;
+        m_RegWorkingSet.m_Slots[CRegInfo::Gpr][m_RegWorkingSet.Find(CRegInfo::Gpr, Reg)].Dirty = true;
         return;
     }
     Op1(SLJIT_MOV, State(&g_Reg->m_GPR[Reg]), Host(HostReg));
@@ -200,54 +266,102 @@ void CSljitRecompilerOps::CommitSigned32(uint32_t Reg, sljit_s32 HostReg)
 
 // Register cache
 
-sljit_s32 CSljitRecompilerOps::HostGpr(size_t Slot)
+sljit_s32 CSljitRecompilerOps::HostReg(Bank Type, size_t Slot)
 {
+    if (Type == CRegInfo::Fpr)
+    {
+        return SLJIT_FR(FloatTempCount + (sljit_s32)Slot);
+    }
     // Registers that survive calls come first
     return Slot < SavedSlots ? SLJIT_S((sljit_s32)Slot + 1) : SLJIT_R(TempCount + (sljit_s32)(Slot - SavedSlots));
 }
 
-size_t CSljitRecompilerOps::AllocateGpr(uint32_t Reg)
+size_t CSljitRecompilerOps::Allocate(Bank Type, uint32_t Reg)
 {
-    size_t Oldest = 0;
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
+    CRegInfo::SLOT * Slots = m_RegWorkingSet.m_Slots[Type];
+    auto Release = [&](size_t Slot)
     {
-        if (m_RegWorkingSet.m_Gpr[Slot].Reg == 0)
+        if (Slots[Slot].Dirty)
+        {
+            StoreSlot(m_RegWorkingSet, Type, Slot);
+        }
+        Slots[Slot] = CRegInfo::SLOT();
+    };
+
+    for (size_t Slot = 0; Type == CRegInfo::Fpr && Slot < SlotCount[Type]; Slot++)
+    {
+        if (Slots[Slot].Reg != 0 && CRegInfo::FprConflict(Slots[Slot].Reg, Reg))
+        {
+            Release(Slot);
+        }
+    }
+
+    size_t Oldest = 0;
+    for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
+    {
+        if (Slots[Slot].Reg == 0)
         {
             Oldest = Slot;
             break;
         }
-        if (m_RegWorkingSet.m_Gpr[Slot].LastUse < m_RegWorkingSet.m_Gpr[Oldest].LastUse)
+        if (Slots[Slot].LastUse < Slots[Oldest].LastUse)
         {
             Oldest = Slot;
         }
     }
-    CRegInfo::SLOT & Entry = m_RegWorkingSet.m_Gpr[Oldest];
-    if (Entry.Dirty)
-    {
-        StoreGpr(m_RegWorkingSet, Oldest);
-    }
-    Entry.Reg = (uint8_t)Reg;
-    Entry.Dirty = false;
+    Release(Oldest);
+    Slots[Oldest].Reg = (uint8_t)Reg;
     return Oldest;
 }
 
-void CSljitRecompilerOps::StoreGpr(const CRegInfo & RegSet, size_t Slot)
+void CSljitRecompilerOps::StoreSlot(const CRegInfo & RegSet, Bank Type, size_t Slot)
 {
-    Op1(SLJIT_MOV, State(&g_Reg->m_GPR[RegSet.m_Gpr[Slot].Reg]), Host(HostGpr(Slot)));
+    const uint32_t Reg = RegSet.m_Slots[Type][Slot].Reg;
+    if (Type == CRegInfo::Gpr)
+    {
+        Op1(SLJIT_MOV, State(&g_Reg->m_GPR[Reg]), Host(HostReg(Type, Slot)));
+        return;
+    }
+    const bool Double = CRegInfo::FprIsDouble(Reg);
+    Fop1(Double ? SLJIT_MOV_F64 : SLJIT_MOV_F32, FprMemory(CRegInfo::FprNumber(Reg), Double, SLJIT_R3), Host(HostReg(Type, Slot)));
 }
 
-void CSljitRecompilerOps::LoadGpr(const CRegInfo & RegSet, size_t Slot)
+void CSljitRecompilerOps::LoadSlot(const CRegInfo & RegSet, Bank Type, size_t Slot)
 {
-    Op1(SLJIT_MOV, Host(HostGpr(Slot)), State(&g_Reg->m_GPR[RegSet.m_Gpr[Slot].Reg]));
+    const uint32_t Reg = RegSet.m_Slots[Type][Slot].Reg;
+    if (Type == CRegInfo::Gpr)
+    {
+        Op1(SLJIT_MOV, Host(HostReg(Type, Slot)), State(&g_Reg->m_GPR[Reg]));
+        return;
+    }
+    const bool Double = CRegInfo::FprIsDouble(Reg);
+    Fop1(Double ? SLJIT_MOV_F64 : SLJIT_MOV_F32, Host(HostReg(Type, Slot)), FprMemory(CRegInfo::FprNumber(Reg), Double, SLJIT_R3));
+}
+
+void CSljitRecompilerOps::MoveSlot(Bank Type, size_t To, size_t From)
+{
+    if (Type == CRegInfo::Gpr)
+    {
+        Op1(SLJIT_MOV, Host(HostReg(Type, To)), Host(HostReg(Type, From)));
+    }
+    else
+    {
+        Fop1(SLJIT_MOV_F64, Host(HostReg(Type, To)), Host(HostReg(Type, From)));
+    }
+    m_RegWorkingSet.m_Slots[Type][To] = m_RegWorkingSet.m_Slots[Type][From];
+    m_RegWorkingSet.m_Slots[Type][From] = CRegInfo::SLOT();
 }
 
 void CSljitRecompilerOps::StoreDirty(const CRegInfo & RegSet)
 {
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
+    for (Bank Type : Banks)
     {
-        if (RegSet.m_Gpr[Slot].Dirty)
+        for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
         {
-            StoreGpr(RegSet, Slot);
+            if (RegSet.m_Slots[Type][Slot].Dirty)
+            {
+                StoreSlot(RegSet, Type, Slot);
+            }
         }
     }
 }
@@ -255,33 +369,46 @@ void CSljitRecompilerOps::StoreDirty(const CRegInfo & RegSet)
 void CSljitRecompilerOps::WriteBack(CRegInfo & RegSet)
 {
     StoreDirty(RegSet);
-    for (CRegInfo::SLOT & Slot : RegSet.m_Gpr)
+    for (Bank Type : Banks)
     {
-        Slot.Dirty = false;
+        for (CRegInfo::SLOT & Slot : RegSet.m_Slots[Type])
+        {
+            Slot.Dirty = false;
+        }
     }
 }
 
-// After a call of C++ code that wrote WrittenReg in memory
+/*
+ * After a call of C++ code that wrote WrittenReg in memory. It can have written
+ * any floating point register, and no host register for these survives anyway.
+ */
 void CSljitRecompilerOps::DropClobbered(uint32_t WrittenReg)
 {
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
+    for (size_t Slot = 0; Slot < SlotCount[CRegInfo::Gpr]; Slot++)
     {
-        CRegInfo::SLOT & Entry = m_RegWorkingSet.m_Gpr[Slot];
+        CRegInfo::SLOT & Entry = m_RegWorkingSet.m_Slots[CRegInfo::Gpr][Slot];
         if (Slot >= SavedSlots || Entry.Reg == WrittenReg)
         {
             Entry = CRegInfo::SLOT();
         }
     }
+    for (CRegInfo::SLOT & Entry : m_RegWorkingSet.m_Slots[CRegInfo::Fpr])
+    {
+        Entry = CRegInfo::SLOT();
+    }
 }
 
 void CSljitRecompilerOps::ReloadClobbered(const CRegInfo & RegSet, uint32_t WrittenReg)
 {
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
+    for (Bank Type : Banks)
     {
-        const uint32_t Reg = RegSet.m_Gpr[Slot].Reg;
-        if (Reg != 0 && (Slot >= SavedSlots || Reg == WrittenReg))
+        for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
         {
-            LoadGpr(RegSet, Slot);
+            const uint32_t Reg = RegSet.m_Slots[Type][Slot].Reg;
+            if (Reg != 0 && (Type == CRegInfo::Fpr || Slot >= SavedSlots || Reg == WrittenReg))
+            {
+                LoadSlot(RegSet, Type, Slot);
+            }
         }
     }
 }
@@ -292,12 +419,15 @@ bool CSljitRecompilerOps::CanLinkDirectly(const CRegInfo & From, const CRegInfo 
     {
         return false;
     }
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
+    for (Bank Type : Banks)
     {
-        const CRegInfo::SLOT & Source = From.m_Gpr[Slot], & Target = To.m_Gpr[Slot];
-        if (Target.Reg != 0 ? Source.Reg != Target.Reg || (Source.Dirty && !Target.Dirty) : Source.Dirty)
+        for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
         {
-            return false;
+            const CRegInfo::SLOT & Source = From.m_Slots[Type][Slot], & Target = To.m_Slots[Type][Slot];
+            if (Target.Reg != 0 ? Source.Reg != Target.Reg || (Source.Dirty && !Target.Dirty) : Source.Dirty)
+            {
+                return false;
+            }
         }
     }
     return true;
@@ -307,18 +437,21 @@ bool CSljitRecompilerOps::CanLinkDirectly(const CRegInfo & From, const CRegInfo 
 void CSljitRecompilerOps::SyncWorkingSet(const CRegInfo & To, uint32_t TargetPC)
 {
     CRegInfo & From = m_RegWorkingSet;
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
+    for (Bank Type : Banks)
     {
-        CRegInfo::SLOT & Entry = From.m_Gpr[Slot];
-        const size_t Target = Entry.Reg != 0 ? To.FindGpr(Entry.Reg) : CRegInfo::NoSlot;
-        if (Entry.Dirty && (Target == CRegInfo::NoSlot || !To.m_Gpr[Target].Dirty))
+        for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
         {
-            StoreGpr(From, Slot);
-            Entry.Dirty = false;
-        }
-        if (Target == CRegInfo::NoSlot)
-        {
-            Entry = CRegInfo::SLOT();
+            CRegInfo::SLOT & Entry = From.m_Slots[Type][Slot];
+            const size_t Target = Entry.Reg != 0 ? To.Find(Type, Entry.Reg) : CRegInfo::NoSlot;
+            if (Entry.Dirty && (Target == CRegInfo::NoSlot || !To.m_Slots[Type][Target].Dirty))
+            {
+                StoreSlot(From, Type, Slot);
+                Entry.Dirty = false;
+            }
+            if (Target == CRegInfo::NoSlot)
+            {
+                Entry = CRegInfo::SLOT();
+            }
         }
     }
 
@@ -334,42 +467,43 @@ void CSljitRecompilerOps::SyncWorkingSet(const CRegInfo & To, uint32_t TargetPC)
         From.SetFpuBeenUsed(true);
     }
 
-    for (bool Moving = true; Moving;)
+    for (Bank Type : Banks)
     {
-        Moving = false;
-        size_t Blocked = CRegInfo::NoSlot;
-        for (size_t Slot = 0; Slot < GprSlots; Slot++)
+        for (bool Moving = true; Moving;)
         {
-            const uint32_t Reg = To.m_Gpr[Slot].Reg;
-            const size_t Source = Reg != 0 ? From.FindGpr(Reg) : CRegInfo::NoSlot;
-            if (Source == CRegInfo::NoSlot || Source == Slot)
+            Moving = false;
+            size_t Blocked = CRegInfo::NoSlot;
+            for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
             {
-                continue;
+                const uint32_t Reg = To.m_Slots[Type][Slot].Reg;
+                const size_t Source = Reg != 0 ? From.Find(Type, Reg) : CRegInfo::NoSlot;
+                if (Source == CRegInfo::NoSlot || Source == Slot)
+                {
+                    continue;
+                }
+                if (From.m_Slots[Type][Slot].Reg != 0)
+                {
+                    Blocked = Slot;
+                    continue;
+                }
+                MoveSlot(Type, Slot, Source);
+                Moving = true;
             }
-            if (From.m_Gpr[Slot].Reg != 0)
+            if (!Moving && Blocked != CRegInfo::NoSlot)
             {
-                Blocked = Slot;
-                continue;
+                // A cycle, send one of the registers through memory
+                StoreSlot(From, Type, Blocked);
+                From.m_Slots[Type][Blocked] = CRegInfo::SLOT();
+                Moving = true;
             }
-            Op1(SLJIT_MOV, Host(HostGpr(Slot)), Host(HostGpr(Source)));
-            From.m_Gpr[Slot] = From.m_Gpr[Source];
-            From.m_Gpr[Source] = CRegInfo::SLOT();
-            Moving = true;
         }
-        if (!Moving && Blocked != CRegInfo::NoSlot)
-        {
-            // A cycle, send one of the registers through memory
-            StoreGpr(From, Blocked);
-            From.m_Gpr[Blocked] = CRegInfo::SLOT();
-            Moving = true;
-        }
-    }
 
-    for (size_t Slot = 0; Slot < GprSlots; Slot++)
-    {
-        if (To.m_Gpr[Slot].Reg != 0 && From.m_Gpr[Slot].Reg == 0)
+        for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
         {
-            LoadGpr(To, Slot);
+            if (To.m_Slots[Type][Slot].Reg != 0 && From.m_Slots[Type][Slot].Reg == 0)
+            {
+                LoadSlot(To, Type, Slot);
+            }
         }
     }
     const uint32_t Cycles = From.GetBlockCycleCount();
@@ -381,8 +515,8 @@ void CSljitRecompilerOps::SyncWorkingSet(const CRegInfo & To, uint32_t TargetPC)
 CRegInfo CSljitRecompilerOps::LoopRegisters(const CRegInfo & Enter, uint32_t LastPC) const
 {
     const uint32_t FirstPC = m_Section->m_EnterPC;
-    uint32_t Uses[32] = {};
-    uint32_t Written = 0;
+    uint32_t Uses[CRegInfo::BankCount][65] = {};
+    bool Written[CRegInfo::BankCount][65] = {};
     for (uint32_t PC = FirstPC; PC <= LastPC && (PC & ~0xFFF) == (FirstPC & ~0xFFF); PC += 4)
     {
         OPCODE Opcode;
@@ -390,54 +524,69 @@ CRegInfo CSljitRecompilerOps::LoopRegisters(const CRegInfo & Enter, uint32_t Las
         {
             break;
         }
-        const uint32_t Read = ReadRegisters(Opcode);
-        for (uint32_t Reg = 1; Reg < 32; Reg++)
+        const uint32_t Read = ReadRegisters(Opcode), Write = WrittenRegister(Opcode);
+        for (uint32_t Reg = 0; Reg < 32; Reg++)
         {
-            Uses[Reg] += (Read >> Reg) & 1;
+            Uses[CRegInfo::Gpr][Reg] += (Read >> Reg) & 1;
         }
-        Uses[WrittenRegister(Opcode)] += 1;
-        Written |= 1u << WrittenRegister(Opcode);
-    }
+        Uses[CRegInfo::Gpr][Write] += 1;
+        Written[CRegInfo::Gpr][Write] = true;
 
-    std::vector<uint32_t> Regs;
-    for (uint32_t Reg = 1; Reg < 32; Reg++)
-    {
-        if (Uses[Reg] != 0)
-        {
-            Regs.push_back(Reg);
-        }
-    }
-    std::stable_sort(Regs.begin(), Regs.end(), [&](uint32_t Left, uint32_t Right) { return Uses[Left] > Uses[Right]; });
-    if (Regs.size() > GprSlots)
-    {
-        // Leave some for the others, or they would push out the registers kept here
-        Regs.resize(GprSlots - 2);
+        const FloatOperands Float = FloatRegisters(Opcode);
+        Uses[CRegInfo::Fpr][Float.Read[0]] += 1;
+        Uses[CRegInfo::Fpr][Float.Read[1]] += 1;
+        Uses[CRegInfo::Fpr][Float.Written] += 1;
+        Written[CRegInfo::Fpr][Float.Written] = true;
     }
 
     CRegInfo Result;
     Result.SetFpuBeenUsed(Enter.GetFpuBeenUsed());
-    auto Place = [&](uint32_t Reg, size_t Slot)
+    for (Bank Type : Banks)
     {
-        const size_t Current = Enter.FindGpr(Reg);
-        Result.m_Gpr[Slot].Reg = (uint8_t)Reg;
-        Result.m_Gpr[Slot].Dirty = ((Written >> Reg) & 1) != 0 || (Current != CRegInfo::NoSlot && Enter.m_Gpr[Current].Dirty);
-        Result.Touch(Slot);
-    };
-    for (uint32_t Reg : Regs)
-    {
-        const size_t Current = Enter.FindGpr(Reg);
-        if (Current != CRegInfo::NoSlot)
+        std::vector<uint32_t> Regs;
+        for (uint32_t Reg = 1; Reg < 65; Reg++)
         {
-            Place(Reg, Current);
-        }
-    }
-    for (uint32_t Reg : Regs)
-    {
-        for (size_t Slot = 0; Slot < GprSlots && Result.FindGpr(Reg) == CRegInfo::NoSlot; Slot++)
-        {
-            if (Result.m_Gpr[Slot].Reg == 0)
+            if (Uses[Type][Reg] != 0)
             {
-                Place(Reg, Slot);
+                Regs.push_back(Reg);
+            }
+        }
+        std::stable_sort(Regs.begin(), Regs.end(), [&](uint32_t Left, uint32_t Right) { return Uses[Type][Left] > Uses[Type][Right]; });
+        for (size_t i = 0; Type == CRegInfo::Fpr && i < Regs.size(); i++)
+        {
+            const uint32_t Kept = Regs[i];
+            Regs.erase(std::remove_if(Regs.begin() + i + 1, Regs.end(), [=](uint32_t Reg) { return CRegInfo::FprConflict(Kept, Reg); }), Regs.end());
+        }
+        if (Regs.size() > SlotCount[Type])
+        {
+            // Leave some for the others, or they would push out the registers kept here
+            Regs.resize(SlotCount[Type] - 2);
+        }
+
+        auto Place = [&](uint32_t Reg, size_t Slot)
+        {
+            const size_t Current = Enter.Find(Type, Reg);
+            CRegInfo::SLOT & Entry = Result.m_Slots[Type][Slot];
+            Entry.Reg = (uint8_t)Reg;
+            Entry.Dirty = Written[Type][Reg] || (Current != CRegInfo::NoSlot && Enter.m_Slots[Type][Current].Dirty);
+            Result.Touch(Type, Slot);
+        };
+        for (uint32_t Reg : Regs)
+        {
+            const size_t Current = Enter.Find(Type, Reg);
+            if (Current != CRegInfo::NoSlot)
+            {
+                Place(Reg, Current);
+            }
+        }
+        for (uint32_t Reg : Regs)
+        {
+            for (size_t Slot = 0; Slot < SlotCount[Type] && Result.Find(Type, Reg) == CRegInfo::NoSlot; Slot++)
+            {
+                if (Result.m_Slots[Type][Slot].Reg == 0)
+                {
+                    Place(Reg, Slot);
+                }
             }
         }
     }
@@ -446,16 +595,91 @@ CRegInfo CSljitRecompilerOps::LoopRegisters(const CRegInfo & Enter, uint32_t Las
 
 // Floating point registers
 
-CSljitRecompilerOps::Operand CSljitRecompilerOps::FprS(uint32_t Reg, sljit_s32 Temp)
+CSljitRecompilerOps::Operand CSljitRecompilerOps::FprMemory(uint32_t Reg, bool Double, sljit_s32 Temp)
 {
-    Op1(SLJIT_MOV_P, Host(Temp), State(&g_Reg->m_FPR_S[Reg]));
+    Op1(SLJIT_MOV_P, Host(Temp), Double ? State(&g_Reg->m_FPR_D[Reg]) : State(&g_Reg->m_FPR_S[Reg]));
     return { SLJIT_MEM1(Temp), 0 };
 }
 
-CSljitRecompilerOps::Operand CSljitRecompilerOps::FprD(uint32_t Reg, sljit_s32 Temp)
+CSljitRecompilerOps::Operand CSljitRecompilerOps::FprSrc(uint32_t Reg, bool Double, sljit_s32 Temp)
 {
-    Op1(SLJIT_MOV_P, Host(Temp), State(&g_Reg->m_FPR_D[Reg]));
-    return { SLJIT_MEM1(Temp), 0 };
+    if (!m_CacheRegisters)
+    {
+        return FprMemory(Reg, Double, Temp);
+    }
+    const uint32_t Id = CRegInfo::FprId(Reg, Double);
+    size_t Slot = m_RegWorkingSet.Find(CRegInfo::Fpr, Id);
+    if (Slot == CRegInfo::NoSlot)
+    {
+        Slot = Allocate(CRegInfo::Fpr, Id);
+        LoadSlot(m_RegWorkingSet, CRegInfo::Fpr, Slot);
+    }
+    m_RegWorkingSet.Touch(CRegInfo::Fpr, Slot);
+    return Host(HostReg(CRegInfo::Fpr, Slot));
+}
+
+void CSljitRecompilerOps::FprSources(Operand & Source1, Operand & Source2, bool Double)
+{
+    Source1 = FprSrc(m_Opcode.fs, Double, SLJIT_R1);
+    if (m_CacheRegisters && CRegInfo::FprConflict(CRegInfo::FprId(m_Opcode.fs, Double), CRegInfo::FprId(m_Opcode.ft, Double)))
+    {
+        // The second one takes the place of the first
+        Fop1(SLJIT_MOV_F64, Host(SLJIT_FR0), Source1);
+        Source1 = Host(SLJIT_FR0);
+    }
+    Source2 = FprSrc(m_Opcode.ft, Double, SLJIT_R2);
+}
+
+/*
+ * Like Dest(). This can be the host register of a source that conflicts with
+ * the result, so the sources must not be used after the first write to it.
+ */
+sljit_s32 CSljitRecompilerOps::FprDest(uint32_t Reg, bool Double)
+{
+    if (!m_CacheRegisters)
+    {
+        return SLJIT_FR0;
+    }
+    const uint32_t Id = CRegInfo::FprId(Reg, Double);
+    size_t Slot = m_RegWorkingSet.Find(CRegInfo::Fpr, Id);
+    if (Slot == CRegInfo::NoSlot)
+    {
+        Slot = Allocate(CRegInfo::Fpr, Id);
+    }
+    m_RegWorkingSet.Touch(CRegInfo::Fpr, Slot);
+    return HostReg(CRegInfo::Fpr, Slot);
+}
+
+void CSljitRecompilerOps::FprCommit(uint32_t Reg, bool Double, sljit_s32 HostReg)
+{
+    if (m_CacheRegisters)
+    {
+        m_RegWorkingSet.m_Slots[CRegInfo::Fpr][m_RegWorkingSet.Find(CRegInfo::Fpr, CRegInfo::FprId(Reg, Double))].Dirty = true;
+        return;
+    }
+    Fop1(Double ? SLJIT_MOV_F64 : SLJIT_MOV_F32, FprMemory(Reg, Double, SLJIT_R1), Host(HostReg));
+}
+
+void CSljitRecompilerOps::FprToHost(sljit_s32 HostReg, uint32_t Reg, bool Double)
+{
+    Operand Source = FprSrc(Reg, Double);
+    if (m_CacheRegisters)
+    {
+        sljit_emit_fcopy(m_Compiler, Double ? SLJIT_COPY_FROM_F64 : SLJIT_COPY32_FROM_F32, Source.Reg, HostReg);
+        return;
+    }
+    Op1(Double ? SLJIT_MOV : SLJIT_MOV32, Host(HostReg), Source);
+}
+
+void CSljitRecompilerOps::HostToFpr(uint32_t Reg, bool Double, sljit_s32 HostReg)
+{
+    if (m_CacheRegisters)
+    {
+        sljit_emit_fcopy(m_Compiler, Double ? SLJIT_COPY_TO_F64 : SLJIT_COPY32_TO_F32, FprDest(Reg, Double), HostReg);
+        FprCommit(Reg, Double, SLJIT_FR0);
+        return;
+    }
+    Op1(Double ? SLJIT_MOV : SLJIT_MOV32, FprMemory(Reg, Double, SLJIT_R1), Host(HostReg));
 }
 
 // Host opcodes
@@ -769,16 +993,19 @@ bool CSljitRecompilerOps::InheritParentInfo()
             {
                 break;
             }
-            for (CRegInfo::SLOT & Slot : Enter.m_Gpr)
+            for (Bank Type : Banks)
             {
-                const size_t Other = Slot.Reg != 0 ? RegSet.FindGpr(Slot.Reg) : CRegInfo::NoSlot;
-                if (Other == CRegInfo::NoSlot)
+                for (CRegInfo::SLOT & Slot : Enter.m_Slots[Type])
                 {
-                    Slot = CRegInfo::SLOT();
-                }
-                else if (RegSet.m_Gpr[Other].Dirty)
-                {
-                    Slot.Dirty = true;
+                    const size_t Other = Slot.Reg != 0 ? RegSet.Find(Type, Slot.Reg) : CRegInfo::NoSlot;
+                    if (Other == CRegInfo::NoSlot)
+                    {
+                        Slot = CRegInfo::SLOT();
+                    }
+                    else if (RegSet.m_Slots[Type][Other].Dirty)
+                    {
+                        Slot.Dirty = true;
+                    }
                 }
             }
             if (!RegSet.GetFpuBeenUsed())
@@ -1699,10 +1926,13 @@ void CSljitRecompilerOps::LWC1()
         InterpretExactTimer();
         return;
     }
+    Src(m_Opcode.base);
+    sljit_s32 Dst = FprDest(m_Opcode.ft, false);
+    const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
-    Op1(SLJIT_MOV32, Host(SLJIT_R0), { SLJIT_MEM1(SLJIT_R0), 0 });
-    Op1(SLJIT_MOV32, FprS(m_Opcode.ft, SLJIT_R1), Host(SLJIT_R0));
-    AddColdAccess(Memory, m_RegWorkingSet, 0);
+    Fop1(SLJIT_MOV_F32, Host(Dst), { SLJIT_MEM1(SLJIT_R0), 0 });
+    FprCommit(m_Opcode.ft, false, Dst);
+    AddColdAccess(Memory, Before, 0);
 }
 
 void CSljitRecompilerOps::LDC1()
@@ -1713,11 +1943,14 @@ void CSljitRecompilerOps::LDC1()
         InterpretExactTimer();
         return;
     }
+    Src(m_Opcode.base);
+    FprDest(m_Opcode.ft, true);
+    const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
     Op1(SLJIT_MOV, Host(SLJIT_R0), { SLJIT_MEM1(SLJIT_R0), 0 });
     Op2(SLJIT_ROTL, Host(SLJIT_R0), Host(SLJIT_R0), Imm(32));
-    Op1(SLJIT_MOV, FprD(m_Opcode.ft, SLJIT_R1), Host(SLJIT_R0));
-    AddColdAccess(Memory, m_RegWorkingSet, 0);
+    HostToFpr(m_Opcode.ft, true, SLJIT_R0);
+    AddColdAccess(Memory, Before, 0);
 }
 
 void CSljitRecompilerOps::SWC1()
@@ -1728,9 +1961,14 @@ void CSljitRecompilerOps::SWC1()
         InterpretExactTimer();
         return;
     }
-    Op1(SLJIT_MOV32, Host(SLJIT_R2), FprS(m_Opcode.ft, SLJIT_R2));
+    Operand Value = FprSrc(m_Opcode.ft, false, SLJIT_R2);
+    if (!m_CacheRegisters)
+    {
+        Fop1(SLJIT_MOV_F32, Host(SLJIT_FR0), Value);
+        Value = Host(SLJIT_FR0);
+    }
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
-    Op1(SLJIT_MOV32, { SLJIT_MEM1(SLJIT_R0), 0 }, Host(SLJIT_R2));
+    Fop1(SLJIT_MOV_F32, { SLJIT_MEM1(SLJIT_R0), 0 }, Value);
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 
@@ -1742,7 +1980,7 @@ void CSljitRecompilerOps::SDC1()
         InterpretExactTimer();
         return;
     }
-    Op1(SLJIT_MOV, Host(SLJIT_R2), FprD(m_Opcode.ft, SLJIT_R2));
+    FprToHost(SLJIT_R2, m_Opcode.ft, true);
     Op2(SLJIT_ROTL, Host(SLJIT_R2), Host(SLJIT_R2), Imm(32));
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
     Op1(SLJIT_MOV, { SLJIT_MEM1(SLJIT_R0), 0 }, Host(SLJIT_R2));
@@ -1859,10 +2097,16 @@ void CSljitRecompilerOps::COP1_MF()
     if (m_Opcode.rt != 0)
     {
         const bool Double = m_Opcode.fmt == R4300i_COP1_DMF;
-        Operand Source = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
         sljit_s32 Dst = Dest(m_Opcode.rt);
-        Op1(Double ? SLJIT_MOV : SLJIT_MOV_S32, Host(Dst), Source);
-        Commit(m_Opcode.rt, Dst);
+        FprToHost(Dst, m_Opcode.fs, Double);
+        if (Double)
+        {
+            Commit(m_Opcode.rt, Dst);
+        }
+        else
+        {
+            CommitSigned32(m_Opcode.rt, Dst);
+        }
     }
 }
 
@@ -1870,8 +2114,13 @@ void CSljitRecompilerOps::COP1_MT()
 {
     CompileCop1Test();
     const bool Double = m_Opcode.fmt == R4300i_COP1_DMT;
-    Operand Dst = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
-    Op1(Double ? SLJIT_MOV : SLJIT_MOV32, Dst, Src(m_Opcode.rt));
+    Operand Value = Src(m_Opcode.rt);
+    if (!m_CacheRegisters || m_Opcode.rt == 0)
+    {
+        Op1(SLJIT_MOV, Host(SLJIT_R0), Value);
+        Value = Host(SLJIT_R0);
+    }
+    HostToFpr(m_Opcode.fs, Double, Value.Reg);
 }
 
 void CSljitRecompilerOps::COP1_DMF() { COP1_MF(); }
@@ -1901,25 +2150,48 @@ void CSljitRecompilerOps::Arithmetic(sljit_s32 Op, bool Double, bool TwoSources)
 {
     CompileCop1Test();
     const sljit_s32 Size = Double ? 0 : SLJIT_32;
-    Operand Source1 = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
     if (TwoSources)
     {
-        Operand Source2 = Double ? FprD(m_Opcode.ft, SLJIT_R2) : FprS(m_Opcode.ft, SLJIT_R2);
-        Fop2(Op | Size, Host(SLJIT_FR0), Source1, Source2);
+        Operand Source1, Source2;
+        FprSources(Source1, Source2, Double);
+        sljit_s32 Dst = FprDest(m_Opcode.fd, Double);
+        // SLJIT swaps the operands in this case, then another NaN is returned
+        const bool Swaps = Dst == Source2.Reg && Dst != Source1.Reg;
+        Fop2(Op | Size, Host(Swaps ? SLJIT_FR0 : Dst), Source1, Source2);
+        if (Swaps)
+        {
+            Fop1(SLJIT_MOV_F64 | Size, Host(Dst), Host(SLJIT_FR0));
+        }
+        FprCommit(m_Opcode.fd, Double, Dst);
     }
     else
     {
-        Fop1(Op | Size, Host(SLJIT_FR0), Source1);
+        Convert(Op | Size, Double, Double);
     }
-    Fop1(SLJIT_MOV_F64 | Size, Double ? FprD(m_Opcode.fd, SLJIT_R1) : FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+// Opcodes with one source, the result only depends on fs
+void CSljitRecompilerOps::Convert(sljit_s32 Op, bool FromDouble, bool ToDouble)
+{
+    Operand Source = FprSrc(m_Opcode.fs, FromDouble);
+    sljit_s32 Dst = FprDest(m_Opcode.fd, ToDouble);
+    Fop1(Op, Host(Dst), Source);
+    FprCommit(m_Opcode.fd, ToDouble, Dst);
+}
+
+void CSljitRecompilerOps::ConvertInteger(sljit_s32 Op, bool FromDouble, bool ToDouble)
+{
+    CompileCop1Test();
+    FprToHost(SLJIT_R0, m_Opcode.fs, FromDouble);
+    sljit_s32 Dst = FprDest(m_Opcode.fd, ToDouble);
+    Fop1(Op, Host(Dst), Host(SLJIT_R0));
+    FprCommit(m_Opcode.fd, ToDouble, Dst);
 }
 
 void CSljitRecompilerOps::Move(bool Double)
 {
     CompileCop1Test();
-    const sljit_s32 Op = Double ? SLJIT_MOV : SLJIT_MOV32;
-    Op1(Op, Host(SLJIT_R0), Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1));
-    Op1(Op, Double ? FprD(m_Opcode.fd, SLJIT_R1) : FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_R0));
+    Convert(Double ? SLJIT_MOV_F64 : SLJIT_MOV_F32, Double, Double);
 }
 
 void CSljitRecompilerOps::SquareRoot(bool Double)
@@ -1927,11 +2199,16 @@ void CSljitRecompilerOps::SquareRoot(bool Double)
     CompileCop1Test();
 #if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64
     const sljit_s32 Size = Double ? 0 : SLJIT_32;
-    Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), FprSrc(m_Opcode.fs, Double));
     const uint8_t Xmm = (uint8_t)sljit_get_register_index(SLJIT_FLOAT_REGISTER, SLJIT_FR0);
     uint8_t Sqrt[] = { (uint8_t)(Double ? 0xF2 : 0xF3), 0x0F, 0x51, (uint8_t)(0xC0 | (Xmm << 3) | Xmm) };
     sljit_emit_op_custom(m_Compiler, Sqrt, sizeof(Sqrt));
-    Fop1(SLJIT_MOV_F64 | Size, Double ? FprD(m_Opcode.fd, SLJIT_R1) : FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+    sljit_s32 Dst = FprDest(m_Opcode.fd, Double);
+    if (Dst != SLJIT_FR0)
+    {
+        Fop1(SLJIT_MOV_F64 | Size, Host(Dst), Host(SLJIT_FR0));
+    }
+    FprCommit(m_Opcode.fd, Double, Dst);
 #else
     Interpret();
 #endif
@@ -1941,16 +2218,15 @@ void CSljitRecompilerOps::ToWord(bool Double, bool Truncate)
 {
     CompileCop1Test();
     const sljit_s32 Size = Double ? 0 : SLJIT_32;
-    Operand Source = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
     if (Truncate)
     {
-        Fop1(SLJIT_CONV_S32_FROM_F64 | Size, Host(SLJIT_R0), Source);
+        Fop1(SLJIT_CONV_S32_FROM_F64 | Size, Host(SLJIT_R0), FprSrc(m_Opcode.fs, Double));
     }
     else
     {
 #if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64
         // SLJIT only truncates, this rounds as the current mode says
-        Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), Source);
+        Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), FprSrc(m_Opcode.fs, Double));
         const uint8_t Xmm = (uint8_t)sljit_get_register_index(SLJIT_FLOAT_REGISTER, SLJIT_FR0);
         const uint8_t Reg = (uint8_t)sljit_get_register_index(SLJIT_GP_REGISTER, SLJIT_R0);
         uint8_t Convert[] = { (uint8_t)(Double ? 0xF2 : 0xF3), 0x0F, 0x2D, (uint8_t)(0xC0 | (Reg << 3) | Xmm) };
@@ -1960,7 +2236,7 @@ void CSljitRecompilerOps::ToWord(bool Double, bool Truncate)
         return;
 #endif
     }
-    Op1(SLJIT_MOV32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_R0));
+    HostToFpr(m_Opcode.fd, false, SLJIT_R0);
 }
 
 void CSljitRecompilerOps::CompareFloat(bool Double)
@@ -1983,8 +2259,8 @@ void CSljitRecompilerOps::CompareFloat(bool Double)
     const Operand Control = State(&g_Reg->m_FPCR[31]);
     if (Condition[0] != 0)
     {
-        Operand Source1 = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
-        Operand Source2 = Double ? FprD(m_Opcode.ft, SLJIT_R2) : FprS(m_Opcode.ft, SLJIT_R2);
+        Operand Source1, Source2;
+        FprSources(Source1, Source2, Double);
         Fop1(SLJIT_CMP_F64 | (Double ? 0 : SLJIT_32) | Condition[0], Source1, Source2);
         sljit_emit_op_flags(m_Compiler, SLJIT_MOV32, SLJIT_R0, 0, Condition[1]);
         Op2(SLJIT_SHL32, Host(SLJIT_R0), Host(SLJIT_R0), Imm(23));
@@ -2039,41 +2315,16 @@ void CSljitRecompilerOps::COP1_D_CVT_L() { Interpret(); }
 void CSljitRecompilerOps::COP1_S_CVT_D()
 {
     CompileCop1Test();
-    Fop1(SLJIT_CONV_F64_FROM_F32, Host(SLJIT_FR0), FprS(m_Opcode.fs, SLJIT_R1));
-    Fop1(SLJIT_MOV_F64, FprD(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+    Convert(SLJIT_CONV_F64_FROM_F32, false, true);
 }
 
 void CSljitRecompilerOps::COP1_D_CVT_S()
 {
     CompileCop1Test();
-    Fop1(SLJIT_CONV_F32_FROM_F64, Host(SLJIT_FR0), FprD(m_Opcode.fs, SLJIT_R1));
-    Fop1(SLJIT_MOV_F32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+    Convert(SLJIT_CONV_F32_FROM_F64, true, false);
 }
 
-void CSljitRecompilerOps::COP1_W_CVT_S()
-{
-    CompileCop1Test();
-    Fop1(SLJIT_CONV_F32_FROM_S32, Host(SLJIT_FR0), FprS(m_Opcode.fs, SLJIT_R1));
-    Fop1(SLJIT_MOV_F32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
-}
-
-void CSljitRecompilerOps::COP1_W_CVT_D()
-{
-    CompileCop1Test();
-    Fop1(SLJIT_CONV_F64_FROM_S32, Host(SLJIT_FR0), FprS(m_Opcode.fs, SLJIT_R1));
-    Fop1(SLJIT_MOV_F64, FprD(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
-}
-
-void CSljitRecompilerOps::COP1_L_CVT_S()
-{
-    CompileCop1Test();
-    Fop1(SLJIT_CONV_F32_FROM_SW, Host(SLJIT_FR0), FprD(m_Opcode.fs, SLJIT_R1));
-    Fop1(SLJIT_MOV_F32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
-}
-
-void CSljitRecompilerOps::COP1_L_CVT_D()
-{
-    CompileCop1Test();
-    Fop1(SLJIT_CONV_F64_FROM_SW, Host(SLJIT_FR0), FprD(m_Opcode.fs, SLJIT_R1));
-    Fop1(SLJIT_MOV_F64, FprD(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
-}
+void CSljitRecompilerOps::COP1_W_CVT_S() { ConvertInteger(SLJIT_CONV_F32_FROM_S32, false, false); }
+void CSljitRecompilerOps::COP1_W_CVT_D() { ConvertInteger(SLJIT_CONV_F64_FROM_S32, false, true); }
+void CSljitRecompilerOps::COP1_L_CVT_S() { ConvertInteger(SLJIT_CONV_F32_FROM_SW, true, false); }
+void CSljitRecompilerOps::COP1_L_CVT_D() { ConvertInteger(SLJIT_CONV_F64_FROM_SW, true, true); }
