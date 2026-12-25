@@ -867,7 +867,7 @@ void R4300iOp::ADDI()
         StackValue += (int16_t)m_Opcode.immediate;
     }
 #endif
-    _GPR[m_Opcode.rt].DW = (_GPR[m_Opcode.rs].W[0] + ((int16_t)m_Opcode.immediate));
+    _GPR[m_Opcode.rt].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + (uint32_t)(int16_t)m_Opcode.immediate);
 #ifdef Interpreter_StackTest
     if (m_Opcode.rt == 29 && m_Opcode.rs != 29)
     {
@@ -884,7 +884,7 @@ void R4300iOp::ADDIU()
         StackValue += (int16_t)m_Opcode.immediate;
     }
 #endif
-    _GPR[m_Opcode.rt].DW = (_GPR[m_Opcode.rs].W[0] + ((int16_t)m_Opcode.immediate));
+    _GPR[m_Opcode.rt].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + (uint32_t)(int16_t)m_Opcode.immediate);
 #ifdef Interpreter_StackTest
     if (m_Opcode.rt == 29 && m_Opcode.rs != 29)
     {
@@ -1916,22 +1916,22 @@ void R4300iOp::SPECIAL_DDIVU()
 
 void R4300iOp::SPECIAL_ADD()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] + _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_ADDU()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] + _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] + _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_SUB()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] - _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] - _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_SUBU()
 {
-    _GPR[m_Opcode.rd].DW = _GPR[m_Opcode.rs].W[0] - _GPR[m_Opcode.rt].W[0];
+    _GPR[m_Opcode.rd].DW = (int32_t)(_GPR[m_Opcode.rs].UW[0] - _GPR[m_Opcode.rt].UW[0]);
 }
 
 void R4300iOp::SPECIAL_AND()
