@@ -202,10 +202,7 @@ private:
 		uint64_t* R14;
         uint64_t* R15;
 
-#if notyet
         uint8_t* Xmm[16];
-        uint8_t* YmmHigh[16];
-#endif
     } AMD64_CONTEXT;
 
     static bool FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& context);
