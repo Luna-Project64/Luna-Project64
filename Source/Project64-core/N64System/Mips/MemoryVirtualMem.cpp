@@ -781,8 +781,19 @@ bool CMipsMemoryVM::LB_NonMemory(uint32_t PAddr, uint32_t* Value, bool /*SignExt
     return true;
 }
 
-bool CMipsMemoryVM::LH_NonMemory(uint32_t PAddr, uint32_t* Value, bool/* SignExtend*/)
+bool CMipsMemoryVM::LH_NonMemory(uint32_t PAddr, uint32_t* Value, bool SignExtend)
 {
+    if (PAddr >= 0x10000000 && PAddr < 0x16000000)
+    {
+        // PAddr comes from a faulting host address, where halfwords are swapped.
+        // The PI starts the word at the halfword address and the CPU still picks
+        // the half by address bit 1, so an address with that bit set reads 2 bytes later.
+        uint32_t Word;
+        LW_NonMemory(((PAddr ^ 2) + 2) & ~3, &Word);
+        *Value = SignExtend ? (uint32_t)(int32_t)(int16_t)(Word >> 16) : Word >> 16;
+        return true;
+    }
+
     *Value = 0;
     return true;
 }
