@@ -1822,8 +1822,10 @@ void R4300iOp::SPECIAL_DIV()
 {
     if (_GPR[m_Opcode.rt].W[0] != 0)
     {
-        _RegLO->DW = _GPR[m_Opcode.rs].W[0] / _GPR[m_Opcode.rt].W[0];
-        _RegHI->DW = _GPR[m_Opcode.rs].W[0] % _GPR[m_Opcode.rt].W[0];
+        const int64_t Dividend = _GPR[m_Opcode.rs].W[0];
+        const int64_t Divisor = _GPR[m_Opcode.rt].W[0];
+        _RegLO->DW = (int32_t)(Dividend / Divisor);
+        _RegHI->DW = (int32_t)(Dividend % Divisor);
     }
     else
     {
@@ -1886,8 +1888,16 @@ void R4300iOp::SPECIAL_DDIV()
 {
     if (_GPR[m_Opcode.rt].UDW != 0)
     {
-        _RegLO->DW = _GPR[m_Opcode.rs].DW / _GPR[m_Opcode.rt].DW;
-        _RegHI->DW = _GPR[m_Opcode.rs].DW % _GPR[m_Opcode.rt].DW;
+        if (_GPR[m_Opcode.rt].DW == -1)
+        {
+            _RegLO->UDW = 0 - _GPR[m_Opcode.rs].UDW;
+            _RegHI->DW = 0;
+        }
+        else
+        {
+            _RegLO->DW = _GPR[m_Opcode.rs].DW / _GPR[m_Opcode.rt].DW;
+            _RegHI->DW = _GPR[m_Opcode.rs].DW % _GPR[m_Opcode.rt].DW;
+        }
     }
     else
     {
@@ -2804,11 +2814,11 @@ __inline void Double_RoundToInteger32(int32_t * Dest, const double * Source, int
             // Make any decimal point that is even odd, and any decimal point that is odd stay odd
             if (*Source < 0)
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
             }
             else
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
             }
         }
         else
@@ -2840,11 +2850,11 @@ __inline void Double_RoundToInteger64(int64_t * Dest, const double * Source, int
             // Make any decimal point that is even odd, and any decimal point that is odd stay odd
             if (*Source < 0)
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? floor(*Source) : ceil(*Source);
             }
             else
             {
-                *Dest = (int)truncf(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
+                *Dest = (int64_t)trunc(*Source) % 2 != 0 ? ceil(*Source) : floor(*Source);
             }
         }
         else
