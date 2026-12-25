@@ -362,7 +362,7 @@ add_library(luna SHARED
     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/luna.res
 )
 
-set(LUNA_JIT "x86" CACHE STRING "Recompiler backend")
+set(LUNA_JIT "sljit" CACHE STRING "Recompiler backend")
 set_property(CACHE LUNA_JIT PROPERTY STRINGS x86 sljit)
 option(LUNA_JIT_COMPARE "Development build that logs CPU state for comparing the interpreter with the recompiler" OFF)
 

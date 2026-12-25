@@ -1574,7 +1574,10 @@ void CSljitRecompilerOps::Compile_BranchLikely(BRANCH_COMPARE CompareType, bool 
     }
     FlushCycles(m_RegWorkingSet);
     EmitTakenJump(TargetPC, m_Opcode);
-    FinishJump();
+
+    JumpInfo.RegSet = m_RegWorkingSet;
+    m_Section->GenerateSectionLinkage();
+    m_NextInstruction = END_BLOCK;
 }
 
 void CSljitRecompilerOps::J()
@@ -2199,7 +2202,7 @@ void CSljitRecompilerOps::CACHE()
 
 void CSljitRecompilerOps::COP0_MF()
 {
-    if (m_Opcode.rd == 9)
+    if (m_Opcode.rd == 1 || m_Opcode.rd == 9)
     {
         InterpretExactTimer();
         return;

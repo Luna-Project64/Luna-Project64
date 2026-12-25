@@ -2295,7 +2295,7 @@ void R4300iOp::COP0_MF()
         LogMessage("%08X: R4300i read from %s (0x%08X)", (*_PROGRAM_COUNTER), CRegName::Cop0[m_Opcode.rd], _CP0[m_Opcode.rd]);
     }
 
-    if (m_Opcode.rd == 9)
+    if (m_Opcode.rd == 1 || m_Opcode.rd == 9)
     {
         g_SystemTimer->UpdateTimers();
     }
@@ -2411,6 +2411,7 @@ void R4300iOp::COP0_CO_TLBWR()
     {
         return;
     }
+    g_SystemTimer->UpdateTimers();
     g_TLB->WriteEntry(g_Reg->RANDOM_REGISTER & 0x1F, true);
 }
 
