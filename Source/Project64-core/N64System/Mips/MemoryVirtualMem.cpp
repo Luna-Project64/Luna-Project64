@@ -157,8 +157,8 @@ void CMipsMemoryVM::Reset(bool /*EraseMemory*/)
     m_RomWrittenTo = false;
     if (m_TLB_ReadMap)
     {
-        memset(m_TLB_ReadMap, -1, 0xFFFFF * sizeof(m_TLB_ReadMap[0]));
-        memset(m_TLB_WriteMap, -1, 0xFFFFF * sizeof(m_TLB_WriteMap[0]));
+        memset(m_TLB_ReadMap, -1, CStateRegion::TlbMapBytes);
+        memset(m_TLB_WriteMap, -1, CStateRegion::TlbMapBytes);
         for (uint32_t Address = 0x80000000; Address < 0xC0000000; Address += 0x1000)
         {
             uint32_t toWrite = TlbMapEntry(m_RDRAM + (Address & 0x1FFFFFFF), Address);
