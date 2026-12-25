@@ -297,6 +297,7 @@ add_library(luna SHARED
     ../Source/Project64-core/N64System/Mips/SystemTiming.cpp
     ../Source/Project64-core/N64System/Mips/TLB.cpp
     ../Source/Project64-core/N64System/Mips/Transferpak.cpp
+    ../Source/Project64-core/N64System/CompareLog.cpp
     ../Source/Project64-core/N64System/N64Disk.cpp
     ../Source/Project64-core/N64System/N64Rom.cpp
     ../Source/Project64-core/N64System/N64System.cpp
@@ -364,6 +365,24 @@ add_library(luna SHARED
     pattern_parser.c
     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/luna.res
 )
+
+set(LUNA_JIT "x86" CACHE STRING "Recompiler backend")
+set_property(CACHE LUNA_JIT PROPERTY STRINGS x86 sljit)
+option(LUNA_JIT_COMPARE "Development build that logs CPU state for comparing the interpreter with the recompiler" OFF)
+
+if(LUNA_JIT STREQUAL "sljit")
+    target_sources(luna PRIVATE
+        ../Source/3rdParty/sljit/sljit_src/sljitLir.c
+        ../Source/Project64-core/N64System/Recompiler/sljit/FaultTable.cpp
+    )
+    target_compile_definitions(luna PRIVATE LUNA_SLJIT SLJIT_CONFIG_AUTO=1)
+elseif(NOT LUNA_JIT STREQUAL "x86")
+    message(FATAL_ERROR "LUNA_JIT must be x86 or sljit")
+endif()
+
+if(LUNA_JIT_COMPARE)
+    target_compile_definitions(luna PRIVATE LUNA_JIT_COMPARE)
+endif()
 
 add_executable(Project64 main.cpp)
 

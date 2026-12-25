@@ -26,6 +26,10 @@
 #ifdef RETROACHIEVEMENTS
 #include <Project64-core/RetroAchievements.h>
 #include "../../../RAInterface/RA_Interface.h"
+#include "CompareLog.h"
+#ifdef LUNA_SLJIT
+#include <Project64-core/N64System/Recompiler/sljit/FaultTable.h>
+#endif
 #endif
 
 #pragma warning(disable : 4355) // Disable 'this' : used in base member initializer list
@@ -625,11 +629,20 @@ static void StopInputDelayer()
     delete Delayer;
 }
 
+static uint32_t RandomSeed()
+{
+#ifdef LUNA_JIT_COMPARE
+    return 1;
+#else
+    return (uint32_t)time(nullptr);
+#endif
+}
+
 void CN64System::RunLoadedImage(void)
 {
     WriteTrace(TraceN64System, TraceDebug, "Start");
     g_SummerCart = new CSummerCart();
-    g_BaseSystem = new CN64System(g_Plugins, (uint32_t)time(nullptr), false, false);
+    g_BaseSystem = new CN64System(g_Plugins, RandomSeed(), false, false);
     g_InputDelayerIncompatibleSettingsNotified = false;
 
     if (g_BaseSystem)
@@ -1349,6 +1362,18 @@ void CN64System::ExecuteCPU()
         gRecomp = true;
         cpuType = (CPU_TYPE)g_Settings->LoadDword(Game_CpuType);
     }
+
+#ifdef LUNA_JIT_COMPARE
+    CompareLog::Start();
+    if (CompareLog::ForcedCpu() != CompareLog::Cpu::FromSettings)
+    {
+        gRecomp = CompareLog::ForcedCpu() == CompareLog::Cpu::Recompiler;
+        cpuType = gRecomp ? CPU_Recompiler : CPU_Interpreter;
+    }
+#ifdef LUNA_SLJIT
+    SljitFaultSelfTest();
+#endif
+#endif
 
     DisplayEmulationStarted();
     switch (cpuType)

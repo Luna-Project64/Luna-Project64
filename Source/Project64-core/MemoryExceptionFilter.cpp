@@ -4,6 +4,9 @@
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/N64System.h>
+#ifdef LUNA_SLJIT
+#include <Project64-core/N64System/Recompiler/sljit/FaultTable.h>
+#endif
 #ifndef _WIN32
 #include <stdlib.h>
 #endif
@@ -1363,6 +1366,15 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     // Convert the pointer since we are not having win32 structures in headers
     LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
     uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+
+#ifdef LUNA_SLJIT
+    uint64_t Rip = lpEP->ContextRecord->Rip;
+    if (dwExptCode == EXCEPTION_ACCESS_VIOLATION && g_FaultTable.Redirect(Rip))
+    {
+        lpEP->ContextRecord->Rip = Rip;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+#endif
 
     bool filtered;
     if (lpEP->ContextRecord->SegCs == 0x23)
