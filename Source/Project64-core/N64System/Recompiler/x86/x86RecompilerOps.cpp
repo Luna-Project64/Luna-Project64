@@ -11898,6 +11898,7 @@ void CX86RecompilerOps::SW_Register(x86Reg Reg, uint32_t VAddr)
         case 0x04500008:
             MoveX86regToVariable(Reg, &g_Reg->AI_CONTROL_REG, "AI_CONTROL_REG");
             AndConstToVariable(1, &g_Reg->AI_CONTROL_REG, "AI_CONTROL_REG");
+            break;
         case 0x0450000C:
             // Clear interrupt
             AndConstToVariable((uint32_t)~MI_INTR_AI, &g_Reg->MI_INTR_REG, "MI_INTR_REG");

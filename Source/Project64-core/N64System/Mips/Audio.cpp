@@ -142,7 +142,7 @@ uint32_t CAudio::TakeBufferAddress()
 // Games may refill a buffer while it plays, so its content is only final once it was played
 void CAudio::SendPlayedSamples()
 {
-    if (m_PlayLeft != 0)
+    if (m_PlayLeft != 0 && (g_Reg->AI_CONTROL_REG & 1) != 0)
     {
         SendSamples((g_SystemTimer->GetTimer(CSystemTimer::AiTimerInterrupt) / m_CountsPerByte) & ~7);
     }
