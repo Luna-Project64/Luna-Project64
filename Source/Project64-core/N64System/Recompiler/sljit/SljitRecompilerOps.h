@@ -241,7 +241,9 @@ private:
     {
         sljit_jump * NoTlbEntry;
         sljit_label * Instruction;
+        sljit_label * SecondInstruction;
         Operand Address;
+        Operand Shift;
     };
 
     struct FaultEntry
@@ -322,6 +324,8 @@ private:
     // Leaves the host address in SLJIT_R0, clobbers SLJIT_R1
     MemoryAccess EmitAddress(Access Type, uint32_t Swizzle);
     void PrepareAddress();
+    void LoadUnaligned(bool Left);
+    void StoreUnaligned(bool Left);
     void AddColdAccess(const MemoryAccess & Memory, const CRegInfo & Before, uint32_t LoadedReg);
     bool InterpretMemory(Access Type) const;
     void Load(sljit_s32 Op, uint32_t Swizzle);

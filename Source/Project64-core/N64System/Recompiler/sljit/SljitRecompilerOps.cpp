@@ -102,6 +102,10 @@ namespace
         case R4300i_LW:
         case R4300i_LWU:
         case R4300i_LD:
+        case R4300i_LWL:
+        case R4300i_LWR:
+        case R4300i_SWL:
+        case R4300i_SWR:
         case R4300i_LWC1:
         case R4300i_LDC1:
         case R4300i_SB:
@@ -1910,11 +1914,15 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
 {
     MemoryAccess Memory = {};
     PrepareAddress();
+    const bool ShiftRight = m_Opcode.op == R4300i_LWR || m_Opcode.op == R4300i_SWR;
+    const bool Unaligned = m_Opcode.op == R4300i_LWL || m_Opcode.op == R4300i_SWL || ShiftRight;
     const size_t Pointer = m_RegWorkingSet.Find(CRegInfo::Gpr, CRegInfo::StackPointer);
     if (Pointer != CRegInfo::NoSlot && UsesStackPointer(m_Opcode))
     {
         // The stack is aligned, so the offset can be swizzled instead of the address
-        Memory.Address = { SLJIT_MEM1(HostReg(CRegInfo::Gpr, Pointer)), (int16_t)m_Opcode.offset ^ (int32_t)Swizzle };
+        const int32_t Offset = (int16_t)m_Opcode.offset;
+        Memory.Address = { SLJIT_MEM1(HostReg(CRegInfo::Gpr, Pointer)), Unaligned ? Offset & ~3 : Offset ^ (int32_t)Swizzle };
+        Memory.Shift = Imm(8 * ((Offset & 3) ^ (ShiftRight ? 3 : 0)));
         Memory.Instruction = sljit_emit_label(m_Compiler);
         return Memory;
     }
@@ -1929,6 +1937,18 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     Op1(SLJIT_MOV_U32, Host(SLJIT_R1), { SLJIT_MEM2(Base, SLJIT_R1), 2 });
 
     Memory.NoTlbEntry = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R1), Imm(-1));
+    if (Unaligned)
+    {
+        // The number of bits to shift by goes to R2, the aligned address to R0
+        Op2(SLJIT_AND32, Host(SLJIT_R2), Host(SLJIT_R0), Imm(3));
+        if (ShiftRight)
+        {
+            Op2(SLJIT_XOR32, Host(SLJIT_R2), Host(SLJIT_R2), Imm(3));
+        }
+        Op2(SLJIT_SHL32, Host(SLJIT_R2), Host(SLJIT_R2), Imm(3));
+        Op2(SLJIT_AND32, Host(SLJIT_R0), Host(SLJIT_R0), Imm(~3));
+        Memory.Shift = Host(SLJIT_R2);
+    }
     if (Swizzle != 0)
     {
         Op2(SLJIT_XOR32, Host(SLJIT_R0), Host(SLJIT_R0), Imm(Swizzle));
@@ -1966,6 +1986,10 @@ void CSljitRecompilerOps::AddColdAccess(const MemoryAccess & Memory, const CRegI
             sljit_set_label(Memory.NoTlbEntry, ColdPath);
         }
         m_FaultEntries.push_back({ Memory.Instruction, ColdPath });
+        if (Memory.SecondInstruction != nullptr)
+        {
+            m_FaultEntries.push_back({ Memory.SecondInstruction, ColdPath });
+        }
         StoreDirty(Before);
         CallInterpreter(Opcode, PC, Cycles, Flags);
         ReloadClobbered(After, LoadedReg);
@@ -2037,12 +2061,61 @@ void CSljitRecompilerOps::SH() { Store(SLJIT_MOV_U16, 2); }
 void CSljitRecompilerOps::SW() { Store(SLJIT_MOV32, 0); }
 void CSljitRecompilerOps::SD() { Store(SLJIT_MOV, 0); }
 
-void CSljitRecompilerOps::LWL() { InterpretExactTimer(); }
-void CSljitRecompilerOps::LWR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::LoadUnaligned(bool Left)
+{
+    if (InterpretMemory(Access::Read))
+    {
+        InterpretExactTimer();
+        return;
+    }
+    PrepareAddress();
+    const Operand Old = Src(m_Opcode.rt);
+    const sljit_s32 Dst = Dest(m_Opcode.rt);
+    const CRegInfo Before = m_RegWorkingSet;
+    MemoryAccess Memory = EmitAddress(Access::Read, 0);
+    Op1(SLJIT_MOV32, Host(SLJIT_R0), Memory.Address);
+
+    const sljit_s32 Shift = Left ? SLJIT_SHL32 : SLJIT_LSHR32;
+    Op2(Shift, Host(SLJIT_R0), Host(SLJIT_R0), Memory.Shift);
+    Op2(Shift, Host(SLJIT_R1), Imm(-1), Memory.Shift);
+    Op2(SLJIT_XOR32, Host(SLJIT_R1), Host(SLJIT_R1), Imm(-1));
+    Op2(SLJIT_AND32, Host(SLJIT_R1), Host(SLJIT_R1), Old);
+    Op2(SLJIT_OR32, Host(Dst), Host(SLJIT_R1), Host(SLJIT_R0));
+    if (m_Opcode.rt != 0)
+    {
+        CommitSigned32(m_Opcode.rt, Dst);
+    }
+    AddColdAccess(Memory, Before, m_Opcode.rt);
+}
+
+void CSljitRecompilerOps::StoreUnaligned(bool Left)
+{
+    if (InterpretMemory(Access::Read) || InterpretMemory(Access::Write) || RamProducingEntropyBits != 0)
+    {
+        InterpretExactTimer();
+        return;
+    }
+    const Operand Value = Src(m_Opcode.rt);
+    MemoryAccess Memory = EmitAddress(Access::Write, 0);
+    Op1(SLJIT_MOV32, Host(SLJIT_R1), Memory.Address);
+
+    const sljit_s32 Shift = Left ? SLJIT_LSHR32 : SLJIT_SHL32;
+    Op2(Shift, Host(SLJIT_R3), Imm(-1), Memory.Shift);
+    Op2(SLJIT_XOR32, Host(SLJIT_R3), Host(SLJIT_R3), Imm(-1));
+    Op2(SLJIT_AND32, Host(SLJIT_R1), Host(SLJIT_R1), Host(SLJIT_R3));
+    Op2(Shift, Host(SLJIT_R3), Value, Memory.Shift);
+    Op2(SLJIT_OR32, Host(SLJIT_R1), Host(SLJIT_R1), Host(SLJIT_R3));
+    Memory.SecondInstruction = sljit_emit_label(m_Compiler);
+    Op1(SLJIT_MOV32, Memory.Address, Host(SLJIT_R1));
+    AddColdAccess(Memory, m_RegWorkingSet, 0);
+}
+
+void CSljitRecompilerOps::LWL() { LoadUnaligned(true); }
+void CSljitRecompilerOps::LWR() { LoadUnaligned(false); }
 void CSljitRecompilerOps::LDL() { InterpretExactTimer(); }
 void CSljitRecompilerOps::LDR() { InterpretExactTimer(); }
-void CSljitRecompilerOps::SWL() { InterpretExactTimer(); }
-void CSljitRecompilerOps::SWR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::SWL() { StoreUnaligned(true); }
+void CSljitRecompilerOps::SWR() { StoreUnaligned(false); }
 void CSljitRecompilerOps::SDL() { InterpretExactTimer(); }
 void CSljitRecompilerOps::SDR() { InterpretExactTimer(); }
 void CSljitRecompilerOps::LL() { InterpretExactTimer(); }
