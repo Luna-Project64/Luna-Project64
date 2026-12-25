@@ -48,6 +48,8 @@ public:
     CN64System(CPlugins * Plugins, uint32_t randomizer_seed, bool SavesReadOnly, bool SyncSystem);
     virtual ~CN64System(void);
 
+    uint8_t * StateBase() const { return CStateRegion::Base(); }
+
     bool  m_EndEmulation;
     SAVE_CHIP_TYPE m_SaveUsing;
 

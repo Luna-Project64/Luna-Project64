@@ -315,10 +315,6 @@ add_library(luna SHARED
     ../Source/Project64-core/N64System/Recompiler/RecompilerMemory.cpp
     ../Source/Project64-core/N64System/Recompiler/RegBase.cpp
     ../Source/Project64-core/N64System/Recompiler/SectionInfo.cpp
-    ../Source/Project64-core/N64System/Recompiler/x86/HeavensGate.cpp
-    ../Source/Project64-core/N64System/Recompiler/x86/x86ops.cpp
-    ../Source/Project64-core/N64System/Recompiler/x86/x86RecompilerOps.cpp
-    ../Source/Project64-core/N64System/Recompiler/x86/x86RegInfo.cpp
     ../Source/Project64-core/N64System/SpeedLimiter.cpp
     ../Source/Project64-core/N64System/SummerCart.cpp
     ../Source/Project64-core/N64System/SystemGlobals.cpp
@@ -374,14 +370,26 @@ if(LUNA_JIT STREQUAL "sljit")
     target_sources(luna PRIVATE
         ../Source/3rdParty/sljit/sljit_src/sljitLir.c
         ../Source/Project64-core/N64System/Recompiler/sljit/FaultTable.cpp
+        ../Source/Project64-core/N64System/Recompiler/sljit/SljitHelpers.cpp
+        ../Source/Project64-core/N64System/Recompiler/sljit/SljitRecompilerOps.cpp
+        ../Source/Project64-core/N64System/Recompiler/sljit/SljitSelfTest.cpp
     )
     target_compile_definitions(luna PRIVATE LUNA_SLJIT SLJIT_CONFIG_AUTO=1)
-elseif(NOT LUNA_JIT STREQUAL "x86")
+elseif(LUNA_JIT STREQUAL "x86")
+    target_sources(luna PRIVATE
+        ../Source/Project64-core/N64System/Recompiler/x86/HeavensGate.cpp
+        ../Source/Project64-core/N64System/Recompiler/x86/x86ops.cpp
+        ../Source/Project64-core/N64System/Recompiler/x86/x86RecompilerOps.cpp
+        ../Source/Project64-core/N64System/Recompiler/x86/x86RegInfo.cpp
+    )
+else()
     message(FATAL_ERROR "LUNA_JIT must be x86 or sljit")
 endif()
 
 if(LUNA_JIT_COMPARE)
     target_compile_definitions(luna PRIVATE LUNA_JIT_COMPARE)
+elseif(LUNA_JIT STREQUAL "sljit")
+    target_compile_definitions(luna PRIVATE SLJIT_DEBUG=0)
 endif()
 
 add_executable(Project64 main.cpp)

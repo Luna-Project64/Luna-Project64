@@ -1,0 +1,1639 @@
+#include "stdafx.h"
+#include "SljitRecompilerOps.h"
+#include "FaultTable.h"
+#include "SljitHelpers.h"
+#include <Project64-core/ExceptionHandler.h>
+#include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
+#include <Project64-core/N64System/Mips/Register.h>
+#include <Project64-core/N64System/N64System.h>
+#include <Project64-core/N64System/Recompiler/CodeBlock.h>
+#include <Project64-core/N64System/Recompiler/CodeSection.h>
+#include <Project64-core/N64System/Recompiler/RecompilerMemory.h>
+#include <Project64-core/N64System/SystemGlobals.h>
+
+bool DelaySlotEffectsCompare(uint32_t PC, uint32_t Reg1, uint32_t Reg2);
+extern uint8_t RamProducingEntropyBits;
+
+namespace
+{
+    constexpr sljit_s32 Base = SLJIT_S0;
+    constexpr sljit_s32 ScratchCount = 4;
+    constexpr sljit_s32 SavedCount = 1;
+    constexpr sljit_s32 FloatCount = 2;
+
+    // Values kept over a delay slot
+    constexpr sljit_sw LocalCondition = 0;
+    constexpr sljit_sw LocalTarget = 8;
+    constexpr sljit_s32 LocalBytes = 16;
+
+    constexpr uint32_t NoPC = (uint32_t)-1;
+
+    bool LoadOpcode(uint32_t PC, OPCODE & Opcode)
+    {
+        return g_MMU->LW_VAddr(PC, Opcode.Hex);
+    }
+
+    uint32_t RelativeTarget(uint32_t PC, OPCODE Opcode)
+    {
+        return PC + ((int16_t)Opcode.offset << 2) + 4;
+    }
+
+    uint32_t WrittenRegister(OPCODE Opcode)
+    {
+        switch (Opcode.op)
+        {
+        case R4300i_SPECIAL:
+            return Opcode.rd;
+        case R4300i_CP0:
+            return Opcode.rs == R4300i_COP0_MF || Opcode.rs == R4300i_COP0_DMF ? Opcode.rt : 0;
+        case R4300i_CP1:
+            return Opcode.fmt == R4300i_COP1_MF || Opcode.fmt == R4300i_COP1_DMF || Opcode.fmt == R4300i_COP1_CF ? Opcode.rt : 0;
+        case R4300i_LL:
+        case R4300i_LD:
+        case R4300i_SC:
+            return Opcode.rt;
+        }
+        const bool Immediate = Opcode.op >= R4300i_ADDI && Opcode.op <= R4300i_LUI;
+        const bool Load = Opcode.op >= R4300i_DADDI && Opcode.op <= R4300i_LWU;
+        return Immediate || Load ? Opcode.rt : 0;
+    }
+
+    // DelaySlotEffectsCompare() does not know all opcodes that write a register
+    bool DelaySlotWrites(uint32_t PC, uint32_t Reg1, uint32_t Reg2)
+    {
+        OPCODE Opcode;
+        if (!LoadOpcode(PC + 4, Opcode))
+        {
+            return true;
+        }
+        const uint32_t Written = WrittenRegister(Opcode);
+        return Written != 0 && (Written == Reg1 || Written == Reg2);
+    }
+
+    bool DelaySlotSetsCondition(uint32_t PC)
+    {
+        OPCODE Opcode;
+        if (!LoadOpcode(PC + 4, Opcode))
+        {
+            return true;
+        }
+        return Opcode.op == R4300i_CP1 && (Opcode.fmt == R4300i_COP1_S || Opcode.fmt == R4300i_COP1_D || Opcode.fmt == R4300i_COP1_CT);
+    }
+}
+
+CSljitRecompilerOps::~CSljitRecompilerOps()
+{
+    if (m_Compiler != nullptr)
+    {
+        sljit_free_compiler(m_Compiler);
+    }
+}
+
+// Operands
+
+CSljitRecompilerOps::Operand CSljitRecompilerOps::State(const void * Member)
+{
+    return { SLJIT_MEM1(Base), (const uint8_t *)Member - g_System->StateBase() };
+}
+
+CSljitRecompilerOps::Operand CSljitRecompilerOps::Src(uint32_t Reg)
+{
+    return Reg == 0 ? Imm(0) : State(&g_Reg->m_GPR[Reg]);
+}
+
+sljit_s32 CSljitRecompilerOps::Dest(uint32_t)
+{
+    return SLJIT_R0;
+}
+
+void CSljitRecompilerOps::Commit(uint32_t Reg, sljit_s32 HostReg)
+{
+    Op1(SLJIT_MOV, State(&g_Reg->m_GPR[Reg]), Host(HostReg));
+}
+
+void CSljitRecompilerOps::CommitSigned32(uint32_t Reg, sljit_s32 HostReg)
+{
+    Op1(SLJIT_MOV_S32, Host(HostReg), Host(HostReg));
+    Commit(Reg, HostReg);
+}
+
+CSljitRecompilerOps::Operand CSljitRecompilerOps::FprS(uint32_t Reg, sljit_s32 Temp)
+{
+    Op1(SLJIT_MOV_P, Host(Temp), State(&g_Reg->m_FPR_S[Reg]));
+    return { SLJIT_MEM1(Temp), 0 };
+}
+
+CSljitRecompilerOps::Operand CSljitRecompilerOps::FprD(uint32_t Reg, sljit_s32 Temp)
+{
+    Op1(SLJIT_MOV_P, Host(Temp), State(&g_Reg->m_FPR_D[Reg]));
+    return { SLJIT_MEM1(Temp), 0 };
+}
+
+// Host opcodes
+
+void CSljitRecompilerOps::Op1(sljit_s32 Op, Operand Dst, Operand Source)
+{
+    sljit_emit_op1(m_Compiler, Op, Dst.Reg, Dst.Value, Source.Reg, Source.Value);
+}
+
+void CSljitRecompilerOps::Op2(sljit_s32 Op, Operand Dst, Operand Source1, Operand Source2)
+{
+    sljit_emit_op2(m_Compiler, Op, Dst.Reg, Dst.Value, Source1.Reg, Source1.Value, Source2.Reg, Source2.Value);
+}
+
+void CSljitRecompilerOps::Fop1(sljit_s32 Op, Operand Dst, Operand Source)
+{
+    sljit_emit_fop1(m_Compiler, Op, Dst.Reg, Dst.Value, Source.Reg, Source.Value);
+}
+
+void CSljitRecompilerOps::Fop2(sljit_s32 Op, Operand Dst, Operand Source1, Operand Source2)
+{
+    sljit_emit_fop2(m_Compiler, Op, Dst.Reg, Dst.Value, Source1.Reg, Source1.Value, Source2.Reg, Source2.Value);
+}
+
+void CSljitRecompilerOps::Call(sljit_s32 ArgTypes, sljit_sw Function)
+{
+    sljit_emit_icall(m_Compiler, SLJIT_CALL, ArgTypes, SLJIT_IMM, Function);
+}
+
+sljit_jump * CSljitRecompilerOps::Jump(sljit_s32 Type)
+{
+    return sljit_emit_jump(m_Compiler, Type);
+}
+
+sljit_jump * CSljitRecompilerOps::Compare(sljit_s32 Type, Operand Source1, Operand Source2)
+{
+    return sljit_emit_cmp(m_Compiler, Type, Source1.Reg, Source1.Value, Source2.Reg, Source2.Value);
+}
+
+void CSljitRecompilerOps::SetHere(sljit_jump * Jump)
+{
+    sljit_set_label(Jump, sljit_emit_label(m_Compiler));
+}
+
+// Block entry and exit
+
+void CSljitRecompilerOps::EnterCodeBlock()
+{
+    m_Compiler = sljit_create_compiler(nullptr);
+    if (m_Compiler == nullptr)
+    {
+        g_Notify->FatalError(MSG_MEM_ALLOC_ERROR);
+        return;
+    }
+    sljit_emit_enter(m_Compiler, 0, SLJIT_ARGS1V(P), ScratchCount | SLJIT_ENTER_FLOAT(FloatCount), SavedCount, LocalBytes);
+}
+
+void CSljitRecompilerOps::ExitCodeBlock()
+{
+    m_ExitJumps.push_back(Jump(SLJIT_JUMP));
+}
+
+void CSljitRecompilerOps::ReturnIfSet()
+{
+    m_ExitJumps.push_back(Compare(SLJIT_NOT_EQUAL, Host(SLJIT_RETURN_REG), Imm(0)));
+}
+
+void CSljitRecompilerOps::CompileExitCode()
+{
+    for (size_t i = 0; i < m_ColdPaths.size(); i++)
+    {
+        m_ColdPaths[i]();
+    }
+    sljit_label * Exit = sljit_emit_label(m_Compiler);
+    for (sljit_jump * ExitJump : m_ExitJumps)
+    {
+        sljit_set_label(ExitJump, Exit);
+    }
+    sljit_emit_return_void(m_Compiler);
+
+    uint8_t * & RecompPos = *g_RecompPos;
+    sljit_generate_code_buffer Buffer = { RecompPos, CRecompMemory::MaxBlockSize, 0 };
+    uint8_t * Entry = (uint8_t *)sljit_generate_code(m_Compiler, SLJIT_GENERATE_CODE_BUFFER, &Buffer);
+    if (Entry != RecompPos)
+    {
+        WriteTrace(TraceRecompiler, TraceError, "SLJIT error %d", sljit_get_compiler_error(m_Compiler));
+        g_Notify->FatalError("Failed to generate code");
+        return;
+    }
+
+    uint8_t * End = Entry + ((sljit_get_generated_code_size(m_Compiler) + 15) & ~(size_t)15);
+    g_FaultTable.RemoveRange((uintptr_t)Entry, (uintptr_t)End);
+    for (const FaultEntry & Fault : m_FaultEntries)
+    {
+        g_FaultTable.Add(sljit_get_label_addr(Fault.Instruction), sljit_get_label_addr(Fault.ColdPath));
+    }
+    RecompPos = End;
+
+    sljit_free_compiler(m_Compiler);
+    m_Compiler = nullptr;
+}
+
+void CSljitRecompilerOps::EmitExit(uint32_t PC)
+{
+    if (PC != NoPC)
+    {
+        Op1(SLJIT_MOV32, State(&g_Reg->m_PROGRAM_COUNTER), Imm((int32_t)PC));
+    }
+    ExitCodeBlock();
+}
+
+void CSljitRecompilerOps::CompileExit(uint32_t /*JumpPC*/, uint32_t TargetPC, CRegInfo & ExitRegSet, CExitInfo::EXIT_REASON /*reason*/)
+{
+    FlushCycles(ExitRegSet);
+    EmitExit(TargetPC);
+}
+
+// Timers
+
+uint32_t CSljitRecompilerOps::PendingCycles() const
+{
+    return m_RegWorkingSet.GetBlockCycleCount() - g_System->CountPerOp();
+}
+
+void CSljitRecompilerOps::FlushCycles(CRegInfo & RegSet)
+{
+    if (RegSet.GetBlockCycleCount() != 0)
+    {
+        Op2(SLJIT_SUB32, State(g_NextTimer), State(g_NextTimer), Imm(RegSet.GetBlockCycleCount()));
+        RegSet.SetBlockCycleCount(0);
+    }
+}
+
+void CSljitRecompilerOps::EmitTimerCheck(uint32_t TargetPC)
+{
+    sljit_jump * TimerDone = Compare(SLJIT_SIG_LESS | SLJIT_32, State(g_NextTimer), Imm(0));
+    sljit_jump * EventQueued = Compare(SLJIT_NOT_EQUAL | SLJIT_32, State(&g_SystemEvents->DoSomething()), Imm(0));
+    sljit_label * Continue = sljit_emit_label(m_Compiler);
+
+    m_ColdPaths.push_back([=]()
+    {
+        sljit_label * ColdPath = sljit_emit_label(m_Compiler);
+        sljit_set_label(TimerDone, ColdPath);
+        sljit_set_label(EventQueued, ColdPath);
+        if (TargetPC != NoPC)
+        {
+            Op1(SLJIT_MOV32, State(&g_Reg->m_PROGRAM_COUNTER), Imm((int32_t)TargetPC));
+        }
+        Call(SLJIT_ARGS0(W), SLJIT_FUNC_ADDR(SljitHelpers::CheckTimers));
+        ReturnIfSet();
+        sljit_set_label(Jump(SLJIT_JUMP), Continue);
+    });
+}
+
+void CSljitRecompilerOps::EmitPermLoop(uint32_t PC)
+{
+    Op1(SLJIT_MOV32, State(&g_Reg->m_PROGRAM_COUNTER), Imm((int32_t)PC));
+    Call(SLJIT_ARGS0V(), SLJIT_FUNC_ADDR(SljitHelpers::PermLoop));
+    ExitCodeBlock();
+}
+
+/*
+ * The branch code checks the timers itself before it hands a jump over, so
+ * that the check is done exactly where the interpreter does it. What is left
+ * for the calls of CCodeSection are the cycles.
+ */
+void CSljitRecompilerOps::UpdateCounters(CRegInfo & RegSet, bool /*CheckTimer*/, bool /*ClearValues*/)
+{
+    FlushCycles(RegSet);
+}
+
+void CSljitRecompilerOps::CompileSystemCheck(uint32_t /*TargetPC*/, const CRegInfo & /*RegSet*/)
+{
+}
+
+void CSljitRecompilerOps::CompileInPermLoop(CRegInfo & /*RegSet*/, uint32_t /*ProgramCounter*/)
+{
+}
+
+// Interpreter
+
+bool CSljitRecompilerOps::InDelaySlot() const
+{
+    return m_NextInstruction == DELAY_SLOT || m_NextInstruction == JUMP;
+}
+
+uint32_t CSljitRecompilerOps::DelaySlotFlags() const
+{
+    return InDelaySlot() ? SljitHelpers::InDelaySlot | (m_JumpTestsTimer ? SljitHelpers::TestTimer : 0) : 0;
+}
+
+void CSljitRecompilerOps::CallInterpreter(uint32_t Flags)
+{
+    Op1(SLJIT_MOV32, Host(SLJIT_R0), Imm((int32_t)m_Opcode.Hex));
+    Op1(SLJIT_MOV32, Host(SLJIT_R1), Imm((int32_t)m_CompilePC));
+    Op1(SLJIT_MOV32, Host(SLJIT_R2), Imm((int32_t)PendingCycles()));
+    Op1(SLJIT_MOV32, Host(SLJIT_R3), Imm((int32_t)(Flags | DelaySlotFlags())));
+    Call(SLJIT_ARGS4(W, 32, 32, 32, 32), SLJIT_FUNC_ADDR(SljitHelpers::InterpretOpcode));
+    ReturnIfSet();
+}
+
+void CSljitRecompilerOps::Interpret()
+{
+    CallInterpreter(0);
+}
+
+void CSljitRecompilerOps::InterpretExactTimer()
+{
+    CallInterpreter(SljitHelpers::ExactTimer);
+}
+
+void CSljitRecompilerOps::UnknownOpcode()
+{
+    InterpretExactTimer();
+    if (m_NextInstruction == NORMAL)
+    {
+        CompileExit(m_CompilePC, m_CompilePC + 4, m_RegWorkingSet, CExitInfo::Normal);
+        m_NextInstruction = END_BLOCK;
+    }
+}
+
+void CSljitRecompilerOps::CompileExecuteBP()
+{
+    CompileExit(m_CompilePC, m_CompilePC, m_RegWorkingSet, CExitInfo::Normal);
+    SetHere(m_ExitJumps.back());
+    m_ExitJumps.pop_back();
+    Call(SLJIT_ARGS0V(), SLJIT_FUNC_ADDR(SljitHelpers::BreakPoint));
+    ExitCodeBlock();
+    m_NextInstruction = END_BLOCK;
+}
+
+void CSljitRecompilerOps::CompileExecuteDelaySlotBP()
+{
+    CompileExit(m_CompilePC, m_CompilePC, m_RegWorkingSet, CExitInfo::Normal);
+    SetHere(m_ExitJumps.back());
+    m_ExitJumps.pop_back();
+    Call(SLJIT_ARGS0V(), SLJIT_FUNC_ADDR(SljitHelpers::BreakPointDelaySlot));
+    ExitCodeBlock();
+    m_NextInstruction = END_BLOCK;
+}
+
+// Sections
+
+bool CSljitRecompilerOps::InheritParentInfo()
+{
+    std::vector<sljit_jump *> Links;
+    for (CCodeSection * Parent : m_Section->m_ParentSection)
+    {
+        if (Parent->m_CompiledLocation == nullptr)
+        {
+            continue;
+        }
+        CJumpInfo * JumpInfos[] = { &Parent->m_Cont, &Parent->m_Jump };
+        CCodeSection * Targets[] = { Parent->m_ContinueSection, Parent->m_JumpSection };
+        for (int i = 0; i < 2; i++)
+        {
+            CJumpInfo & JumpInfo = *JumpInfos[i];
+            if (Targets[i] != m_Section)
+            {
+                continue;
+            }
+            if (JumpInfo.FallThrough)
+            {
+                FlushCycles(JumpInfo.RegSet);
+                JumpInfo.FallThrough = false;
+            }
+            if (JumpInfo.LinkLocation != nullptr)
+            {
+                Links.push_back((sljit_jump *)JumpInfo.LinkLocation);
+                JumpInfo.LinkLocation = nullptr;
+            }
+        }
+    }
+
+    sljit_label * Label = sljit_emit_label(m_Compiler);
+    for (sljit_jump * Link : Links)
+    {
+        sljit_set_label(Link, Label);
+    }
+    m_SectionLabels[m_Section] = Label;
+    m_Section->m_RegEnter = CRegInfo();
+    SetRegWorkingSet(m_Section->m_RegEnter);
+    return true;
+}
+
+void CSljitRecompilerOps::LinkJump(CJumpInfo & JumpInfo, uint32_t /*SectionID*/, uint32_t /*FromSectionID*/)
+{
+    if (JumpInfo.LinkLocation != nullptr)
+    {
+        SetHere((sljit_jump *)JumpInfo.LinkLocation);
+        JumpInfo.LinkLocation = nullptr;
+    }
+}
+
+void CSljitRecompilerOps::JumpToSection(CCodeSection * Section)
+{
+    sljit_set_label(Jump(SLJIT_JUMP), m_SectionLabels.at(Section));
+}
+
+void CSljitRecompilerOps::JumpToUnknown(CJumpInfo * JumpInfo)
+{
+    FlushCycles(JumpInfo->RegSet);
+    JumpInfo->LinkLocation = (uint32_t *)Jump(SLJIT_JUMP);
+}
+
+void CSljitRecompilerOps::SyncRegState(const CRegInfo & /*SyncTo*/)
+{
+}
+
+CRegInfo & CSljitRecompilerOps::GetRegWorkingSet()
+{
+    return m_RegWorkingSet;
+}
+
+void CSljitRecompilerOps::SetRegWorkingSet(const CRegInfo & RegInfo)
+{
+    m_RegWorkingSet = RegInfo;
+}
+
+void CSljitRecompilerOps::SetCurrentPC(uint32_t ProgramCounter)
+{
+    m_CompilePC = ProgramCounter;
+    __except_try()
+    {
+        if (!LoadOpcode(m_CompilePC, m_Opcode))
+        {
+            g_Notify->FatalError(GS(MSG_FAIL_LOAD_WORD));
+        }
+    }
+    __except_catch()
+    {
+        g_Notify->FatalError(GS(MSG_UNKNOWN_MEM_ACTION));
+    }
+    __except_endtry()
+}
+
+uint32_t CSljitRecompilerOps::GetCurrentPC()
+{
+    return m_CompilePC;
+}
+
+void CSljitRecompilerOps::SetCurrentSection(CCodeSection * section)
+{
+    m_Section = section;
+}
+
+void CSljitRecompilerOps::SetNextStepType(STEP_TYPE StepType)
+{
+    m_NextInstruction = StepType;
+}
+
+STEP_TYPE CSljitRecompilerOps::GetNextStepType()
+{
+    return m_NextInstruction;
+}
+
+const OPCODE & CSljitRecompilerOps::GetOpcode() const
+{
+    return m_Opcode;
+}
+
+void CSljitRecompilerOps::PreCompileOpcode()
+{
+    if (!g_System->CounterFactorZero() || m_RegWorkingSet.GetBlockCycleCount() == 0)
+    {
+        m_RegWorkingSet.SetBlockCycleCount(m_RegWorkingSet.GetBlockCycleCount() + g_System->CountPerOp());
+    }
+}
+
+void CSljitRecompilerOps::PostCompileOpcode()
+{
+    if (!m_Section->m_DelaySlot)
+    {
+        return;
+    }
+
+    // Delay slot of a likely branch, the branch itself is in the parent
+    FlushCycles(m_RegWorkingSet);
+    const uint32_t BranchPC = m_Section->m_Jump.JumpPC;
+    OPCODE Branch;
+    if (BranchPC != NoPC && LoadOpcode(BranchPC, Branch))
+    {
+        if (IsPermLoop(BranchPC, Branch))
+        {
+            EmitPermLoop(BranchPC);
+        }
+        else if (m_Section->m_Jump.TargetPC <= BranchPC)
+        {
+            EmitTimerCheck(m_Section->m_Jump.TargetPC);
+        }
+    }
+}
+
+// Jumps and branches
+
+bool CSljitRecompilerOps::IsPermLoop(uint32_t PC, OPCODE Opcode)
+{
+    switch (Opcode.op)
+    {
+    case R4300i_J:
+    case R4300i_JAL:
+        return (PC & 0xF0000000) + (Opcode.target << 2) == PC;
+    case R4300i_BEQ:
+    case R4300i_BNE:
+    case R4300i_BLEZ:
+    case R4300i_BGTZ:
+    case R4300i_BEQL:
+    case R4300i_BNEL:
+    case R4300i_BLEZL:
+    case R4300i_BGTZL:
+        return RelativeTarget(PC, Opcode) == PC && !DelaySlotEffectsCompare(PC, Opcode.rs, Opcode.rt);
+    }
+    return false;
+}
+
+// The interpreter skips to the next timer before the delay slot for these
+bool CSljitRecompilerOps::IsPermLoopAtBranch(uint32_t PC, OPCODE Opcode)
+{
+    return Opcode.op == R4300i_REGIMM && RelativeTarget(PC, Opcode) == PC && !DelaySlotEffectsCompare(PC, Opcode.rs, 0);
+}
+
+CSljitRecompilerOps::Known CSljitRecompilerOps::KnownResult(BRANCH_COMPARE CompareType, OPCODE Opcode)
+{
+    switch (CompareType)
+    {
+    case CompareTypeBEQ: return Opcode.rs == Opcode.rt ? Known::Taken : Known::No;
+    case CompareTypeBNE: return Opcode.rs == Opcode.rt ? Known::NotTaken : Known::No;
+    case CompareTypeBLEZ:
+    case CompareTypeBGEZ: return Opcode.rs == 0 ? Known::Taken : Known::No;
+    case CompareTypeBLTZ:
+    case CompareTypeBGTZ: return Opcode.rs == 0 ? Known::NotTaken : Known::No;
+    default: return Known::No;
+    }
+}
+
+// Sets the host flags, returns the condition for a taken branch
+sljit_s32 CSljitRecompilerOps::EmitCondition(BRANCH_COMPARE CompareType)
+{
+    auto Test = [&](sljit_s32 Flags, Operand Source1, Operand Source2)
+    {
+        sljit_emit_op2u(m_Compiler, SLJIT_SUB | Flags, Source1.Reg, Source1.Value, Source2.Reg, Source2.Value);
+    };
+
+    switch (CompareType)
+    {
+    case CompareTypeBEQ:
+        Test(SLJIT_SET_Z, Src(m_Opcode.rs), Src(m_Opcode.rt));
+        return SLJIT_EQUAL;
+    case CompareTypeBNE:
+        Test(SLJIT_SET_Z, Src(m_Opcode.rs), Src(m_Opcode.rt));
+        return SLJIT_NOT_EQUAL;
+    case CompareTypeBLTZ:
+        Test(SLJIT_SET_SIG_LESS, Src(m_Opcode.rs), Imm(0));
+        return SLJIT_SIG_LESS;
+    case CompareTypeBGEZ:
+        Test(SLJIT_SET_SIG_GREATER_EQUAL, Src(m_Opcode.rs), Imm(0));
+        return SLJIT_SIG_GREATER_EQUAL;
+    case CompareTypeBLEZ:
+        Test(SLJIT_SET_SIG_LESS_EQUAL, Src(m_Opcode.rs), Imm(0));
+        return SLJIT_SIG_LESS_EQUAL;
+    case CompareTypeBGTZ:
+        Test(SLJIT_SET_SIG_GREATER, Src(m_Opcode.rs), Imm(0));
+        return SLJIT_SIG_GREATER;
+    case CompareTypeCOP1BCF:
+    case CompareTypeCOP1BCT:
+        {
+            Operand Control = State(&g_Reg->m_FPCR[31]);
+            sljit_emit_op2u(m_Compiler, SLJIT_AND32 | SLJIT_SET_Z, Control.Reg, Control.Value, SLJIT_IMM, FPCSR_C);
+            return CompareType == CompareTypeCOP1BCT ? SLJIT_NOT_ZERO : SLJIT_ZERO;
+        }
+    }
+    return SLJIT_EQUAL;
+}
+
+uint32_t CSljitRecompilerOps::BranchTarget() const
+{
+    if (m_Opcode.op == R4300i_J || m_Opcode.op == R4300i_JAL)
+    {
+        return (m_CompilePC & 0xF0000000) + (m_Opcode.target << 2);
+    }
+    return RelativeTarget(m_CompilePC, m_Opcode);
+}
+
+void CSljitRecompilerOps::EmitLink(uint32_t Reg)
+{
+    if (Reg != 0)
+    {
+        sljit_s32 Dst = Dest(Reg);
+        Op1(SLJIT_MOV, Host(Dst), Imm((int32_t)(m_CompilePC + 8)));
+        Commit(Reg, Dst);
+    }
+}
+
+// The delay slot is in the next page, which can be mapped to other code later. Expects the target in SLJIT_R2
+void CSljitRecompilerOps::EmitOverflow(uint32_t Flags)
+{
+    Op1(SLJIT_MOV32, Host(SLJIT_R0), Imm((int32_t)m_CompilePC));
+    Op1(SLJIT_MOV32, Host(SLJIT_R1), Imm((int32_t)m_RegWorkingSet.GetBlockCycleCount()));
+    Op1(SLJIT_MOV32, Host(SLJIT_R3), Imm((int32_t)Flags));
+    Call(SLJIT_ARGS4V(32, 32, 32, 32), SLJIT_FUNC_ADDR(SljitHelpers::OverflowDelaySlot));
+    ExitCodeBlock();
+    m_NextInstruction = END_BLOCK;
+}
+
+void CSljitRecompilerOps::EmitTakenJump(uint32_t TargetPC, OPCODE Opcode)
+{
+    if (IsPermLoop(m_CompilePC, Opcode))
+    {
+        EmitPermLoop(m_CompilePC);
+        m_Section->m_Jump.FallThrough = false;
+        return;
+    }
+    if (TargetPC <= m_CompilePC)
+    {
+        EmitTimerCheck(TargetPC);
+    }
+    m_Section->m_Jump.FallThrough = true;
+}
+
+void CSljitRecompilerOps::FinishJump()
+{
+    m_Section->m_Cont.RegSet = m_RegWorkingSet;
+    m_Section->m_Jump.RegSet = m_RegWorkingSet;
+    m_Section->GenerateSectionLinkage();
+    m_NextInstruction = END_BLOCK;
+}
+
+void CSljitRecompilerOps::Compile_Branch(BRANCH_COMPARE CompareType, BRANCH_TYPE BranchType, bool Link)
+{
+    const uint32_t TargetPC = BranchTarget();
+    const uint32_t ContinuePC = m_CompilePC + 8;
+    const Known Result = KnownResult(CompareType, m_Opcode);
+    CJumpInfo & JumpInfo = m_Section->m_Jump;
+    CJumpInfo & ContInfo = m_Section->m_Cont;
+
+    if (m_NextInstruction == NORMAL)
+    {
+        if (BranchType == BranchTypeCop1)
+        {
+            CompileCop1Test();
+        }
+        if (TargetPC == ContinuePC)
+        {
+            if (Link)
+            {
+                EmitLink(31);
+            }
+            return;
+        }
+
+        const bool PermLoopAtBranch = IsPermLoopAtBranch(m_CompilePC, m_Opcode) && Result != Known::NotTaken;
+        m_EarlyCondition = Result == Known::No && (AtPageEnd() || PermLoopAtBranch || (Link && m_Opcode.rs == 31) ||
+            (BranchType == BranchTypeCop1 ? DelaySlotSetsCondition(m_CompilePC) :
+                DelaySlotWrites(m_CompilePC, m_Opcode.rs, BranchType == BranchTypeRsRt ? m_Opcode.rt : 0)));
+
+        if (m_EarlyCondition)
+        {
+            sljit_s32 Condition = EmitCondition(CompareType);
+            sljit_emit_op_flags(m_Compiler, SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), LocalCondition, Condition);
+        }
+        if (Link)
+        {
+            EmitLink(31);
+        }
+        if (AtPageEnd())
+        {
+            Op1(SLJIT_MOV32, Host(SLJIT_R2), Imm((int32_t)(Result == Known::NotTaken ? ContinuePC : TargetPC)));
+            if (Result == Known::No)
+            {
+                sljit_jump * Taken = Compare(SLJIT_NOT_EQUAL, { SLJIT_MEM1(SLJIT_SP), LocalCondition }, Imm(0));
+                Op1(SLJIT_MOV32, Host(SLJIT_R2), Imm((int32_t)ContinuePC));
+                SetHere(Taken);
+            }
+            EmitOverflow(IsPermLoop(m_CompilePC, m_Opcode) ? SljitHelpers::OverflowPermLoop :
+                IsPermLoopAtBranch(m_CompilePC, m_Opcode) ? SljitHelpers::OverflowPermLoopAtBranch : 0);
+            return;
+        }
+        if (PermLoopAtBranch)
+        {
+            sljit_jump * NotTaken = nullptr;
+            if (Result == Known::No)
+            {
+                NotTaken = Compare(SLJIT_EQUAL, { SLJIT_MEM1(SLJIT_SP), LocalCondition }, Imm(0));
+            }
+            Op1(SLJIT_MOV32, Host(SLJIT_R0), Imm((int32_t)PendingCycles()));
+            Call(SLJIT_ARGS1V(32), SLJIT_FUNC_ADDR(SljitHelpers::PermLoopAtBranch));
+            if (NotTaken != nullptr)
+            {
+                SetHere(NotTaken);
+            }
+        }
+        m_NextInstruction = DO_DELAY_SLOT;
+        return;
+    }
+    if (m_NextInstruction != DELAY_SLOT_DONE)
+    {
+        g_Notify->BreakPoint(__FILE__, __LINE__);
+        return;
+    }
+
+    JumpInfo.JumpPC = m_CompilePC;
+    JumpInfo.TargetPC = TargetPC;
+    ContInfo.JumpPC = m_CompilePC;
+    ContInfo.TargetPC = ContinuePC;
+    JumpInfo.LinkLocation = JumpInfo.LinkLocation2 = nullptr;
+    ContInfo.LinkLocation = ContInfo.LinkLocation2 = nullptr;
+    JumpInfo.FallThrough = false;
+    ContInfo.FallThrough = false;
+
+    FlushCycles(m_RegWorkingSet);
+    if (Result == Known::Taken)
+    {
+        EmitTakenJump(TargetPC, m_Opcode);
+    }
+    else if (Result == Known::NotTaken)
+    {
+        ContInfo.FallThrough = true;
+    }
+    else
+    {
+        auto JumpIf = [&](bool Taken)
+        {
+            if (m_EarlyCondition)
+            {
+                return Compare(Taken ? SLJIT_NOT_EQUAL : SLJIT_EQUAL, { SLJIT_MEM1(SLJIT_SP), LocalCondition }, Imm(0));
+            }
+            sljit_s32 Condition = EmitCondition(CompareType);
+            return Jump(Taken ? Condition : Condition ^ 1);
+        };
+
+        if (TargetPC <= m_CompilePC)
+        {
+            ContInfo.LinkLocation = (uint32_t *)JumpIf(false);
+            EmitTakenJump(TargetPC, m_Opcode);
+        }
+        else
+        {
+            JumpInfo.LinkLocation = (uint32_t *)JumpIf(true);
+            ContInfo.FallThrough = true;
+        }
+    }
+    FinishJump();
+}
+
+void CSljitRecompilerOps::Compile_BranchLikely(BRANCH_COMPARE CompareType, bool /*Link*/)
+{
+    const uint32_t TargetPC = BranchTarget();
+    const Known Result = KnownResult(CompareType, m_Opcode);
+    CJumpInfo & JumpInfo = m_Section->m_Jump;
+    CJumpInfo & ContInfo = m_Section->m_Cont;
+
+    if (m_NextInstruction == NORMAL)
+    {
+        if (CompareType == CompareTypeCOP1BCF || CompareType == CompareTypeCOP1BCT)
+        {
+            CompileCop1Test();
+        }
+
+        sljit_jump * NotTaken = nullptr;
+        if (AtPageEnd())
+        {
+            if (Result == Known::No)
+            {
+                NotTaken = Jump(EmitCondition(CompareType) ^ 1);
+            }
+            if (Result != Known::NotTaken)
+            {
+                Op1(SLJIT_MOV32, Host(SLJIT_R2), Imm((int32_t)TargetPC));
+                EmitOverflow(IsPermLoop(m_CompilePC, m_Opcode) ? SljitHelpers::OverflowPermLoop :
+                    IsPermLoopAtBranch(m_CompilePC, m_Opcode) ? SljitHelpers::OverflowPermLoopAtBranch : 0);
+            }
+            if (NotTaken != nullptr)
+            {
+                SetHere(NotTaken);
+            }
+            if (Result != Known::Taken)
+            {
+                CompileExit(m_CompilePC, m_CompilePC + 8, m_RegWorkingSet, CExitInfo::Normal);
+            }
+            m_NextInstruction = END_BLOCK;
+            return;
+        }
+
+        FlushCycles(m_RegWorkingSet);
+        if (!g_System->bLinkBlocks())
+        {
+            JumpInfo.TargetPC = TargetPC;
+        }
+        JumpInfo.JumpPC = m_CompilePC;
+        ContInfo.JumpPC = m_CompilePC;
+        ContInfo.TargetPC = m_CompilePC + 8;
+        JumpInfo.LinkLocation = JumpInfo.LinkLocation2 = nullptr;
+        ContInfo.LinkLocation = ContInfo.LinkLocation2 = nullptr;
+        JumpInfo.FallThrough = Result != Known::NotTaken;
+        ContInfo.FallThrough = Result == Known::NotTaken;
+        if (Result == Known::No)
+        {
+            ContInfo.LinkLocation = (uint32_t *)Jump(EmitCondition(CompareType) ^ 1);
+        }
+        if (Result != Known::NotTaken && IsPermLoopAtBranch(m_CompilePC, m_Opcode))
+        {
+            Op1(SLJIT_MOV32, Host(SLJIT_R0), Imm(-(int32_t)g_System->CountPerOp()));
+            Call(SLJIT_ARGS1V(32), SLJIT_FUNC_ADDR(SljitHelpers::PermLoopAtBranch));
+        }
+        if (g_System->bLinkBlocks() || Result == Known::NotTaken)
+        {
+            FinishJump();
+        }
+        else
+        {
+            ContInfo.RegSet = m_RegWorkingSet;
+            m_NextInstruction = DO_DELAY_SLOT;
+        }
+        return;
+    }
+    if (m_NextInstruction != DELAY_SLOT_DONE)
+    {
+        g_Notify->BreakPoint(__FILE__, __LINE__);
+        return;
+    }
+    FlushCycles(m_RegWorkingSet);
+    EmitTakenJump(TargetPC, m_Opcode);
+    FinishJump();
+}
+
+void CSljitRecompilerOps::J()
+{
+    if (m_NextInstruction == NORMAL)
+    {
+        if (m_Opcode.op == R4300i_JAL)
+        {
+            EmitLink(31);
+        }
+        if (AtPageEnd())
+        {
+            Op1(SLJIT_MOV32, Host(SLJIT_R2), Imm((int32_t)BranchTarget()));
+            EmitOverflow(SljitHelpers::OverflowPermLoop);
+            return;
+        }
+        m_NextInstruction = DO_DELAY_SLOT;
+        return;
+    }
+
+    CJumpInfo & JumpInfo = m_Section->m_Jump;
+    JumpInfo.TargetPC = BranchTarget();
+    JumpInfo.JumpPC = m_CompilePC;
+    JumpInfo.LinkLocation = JumpInfo.LinkLocation2 = nullptr;
+    FlushCycles(m_RegWorkingSet);
+    EmitTakenJump(JumpInfo.TargetPC, m_Opcode);
+    FinishJump();
+}
+
+void CSljitRecompilerOps::JAL()
+{
+    J();
+}
+
+void CSljitRecompilerOps::SPECIAL_JR()
+{
+    const bool Link = m_Opcode.funct == R4300i_SPECIAL_JALR;
+    const Operand SavedTarget = { SLJIT_MEM1(SLJIT_SP), LocalTarget };
+
+    if (m_NextInstruction == NORMAL)
+    {
+        if (AtPageEnd())
+        {
+            Op1(SLJIT_MOV32, Host(SLJIT_R2), Src(m_Opcode.rs));
+            if (Link)
+            {
+                EmitLink(m_Opcode.rd);
+            }
+            EmitOverflow(SljitHelpers::OverflowTestTimer);
+            return;
+        }
+        m_EarlyTarget = DelaySlotWrites(m_CompilePC, m_Opcode.rs, 0) || (Link && m_Opcode.rd == m_Opcode.rs);
+        if (m_EarlyTarget)
+        {
+            Op1(SLJIT_MOV32, Host(SLJIT_R0), Src(m_Opcode.rs));
+            Op1(SLJIT_MOV32, SavedTarget, Host(SLJIT_R0));
+        }
+        if (Link)
+        {
+            EmitLink(m_Opcode.rd);
+        }
+        m_JumpTestsTimer = true;
+        m_NextInstruction = DO_DELAY_SLOT;
+        return;
+    }
+
+    m_JumpTestsTimer = false;
+    FlushCycles(m_RegWorkingSet);
+    Op1(SLJIT_MOV32, Host(SLJIT_R0), m_EarlyTarget ? SavedTarget : Src(m_Opcode.rs));
+    Op1(SLJIT_MOV32, State(&g_Reg->m_PROGRAM_COUNTER), Host(SLJIT_R0));
+    EmitTimerCheck(NoPC);
+    ExitCodeBlock();
+    if (m_Section->m_JumpSection != nullptr)
+    {
+        m_Section->m_Jump.FallThrough = false;
+        m_Section->m_Jump.LinkLocation = nullptr;
+        m_Section->m_Cont.FallThrough = false;
+        m_Section->m_Cont.LinkLocation = nullptr;
+        m_Section->GenerateSectionLinkage();
+    }
+    m_NextInstruction = END_BLOCK;
+}
+
+void CSljitRecompilerOps::SPECIAL_JALR()
+{
+    SPECIAL_JR();
+}
+
+void CSljitRecompilerOps::SPECIAL_SYSCALL()
+{
+    InterpretExactTimer();
+    if (m_NextInstruction == NORMAL)
+    {
+        m_NextInstruction = END_BLOCK;
+    }
+}
+
+void CSljitRecompilerOps::Compile_TrapCompare(TRAP_COMPARE /*CompareType*/)
+{
+    InterpretExactTimer();
+}
+
+// Integer arithmetic
+
+void CSljitRecompilerOps::Alu32(sljit_s32 Op, uint32_t Reg, Operand Source1, Operand Source2)
+{
+    if (Reg != 0)
+    {
+        sljit_s32 Dst = Dest(Reg);
+        Op2(Op, Host(Dst), Source1, Source2);
+        CommitSigned32(Reg, Dst);
+    }
+}
+
+void CSljitRecompilerOps::Alu64(sljit_s32 Op, uint32_t Reg, Operand Source1, Operand Source2)
+{
+    if (Reg != 0)
+    {
+        sljit_s32 Dst = Dest(Reg);
+        Op2(Op, Host(Dst), Source1, Source2);
+        Commit(Reg, Dst);
+    }
+}
+
+void CSljitRecompilerOps::SetIfLess(uint32_t Reg, Operand Source1, Operand Source2, bool Signed)
+{
+    if (Reg != 0)
+    {
+        sljit_s32 Dst = Dest(Reg);
+        sljit_emit_op2u(m_Compiler, SLJIT_SUB | (Signed ? SLJIT_SET_SIG_LESS : SLJIT_SET_LESS), Source1.Reg, Source1.Value, Source2.Reg, Source2.Value);
+        sljit_emit_op_flags(m_Compiler, SLJIT_MOV, Dst, 0, Signed ? SLJIT_SIG_LESS : SLJIT_LESS);
+        Commit(Reg, Dst);
+    }
+}
+
+void CSljitRecompilerOps::ADDI() { ADDIU(); }
+void CSljitRecompilerOps::ADDIU() { Alu32(SLJIT_ADD32, m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate)); }
+void CSljitRecompilerOps::SLTI() { SetIfLess(m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate), true); }
+void CSljitRecompilerOps::SLTIU() { SetIfLess(m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate), false); }
+void CSljitRecompilerOps::ANDI() { Alu64(SLJIT_AND, m_Opcode.rt, Src(m_Opcode.rs), Imm((uint16_t)m_Opcode.immediate)); }
+void CSljitRecompilerOps::ORI() { Alu64(SLJIT_OR, m_Opcode.rt, Src(m_Opcode.rs), Imm((uint16_t)m_Opcode.immediate)); }
+void CSljitRecompilerOps::XORI() { Alu64(SLJIT_XOR, m_Opcode.rt, Src(m_Opcode.rs), Imm((uint16_t)m_Opcode.immediate)); }
+void CSljitRecompilerOps::DADDIU() { Alu64(SLJIT_ADD, m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate)); }
+
+void CSljitRecompilerOps::LUI()
+{
+    if (m_Opcode.rt != 0)
+    {
+        sljit_s32 Dst = Dest(m_Opcode.rt);
+        Op1(SLJIT_MOV, Host(Dst), Imm((int32_t)((uint32_t)m_Opcode.immediate << 16)));
+        Commit(m_Opcode.rt, Dst);
+    }
+}
+
+void CSljitRecompilerOps::SPECIAL_SLL() { Alu32(SLJIT_SHL32, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa)); }
+void CSljitRecompilerOps::SPECIAL_SRL() { Alu32(SLJIT_LSHR32, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa)); }
+void CSljitRecompilerOps::SPECIAL_SRA() { Alu32(SLJIT_ASHR32, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa)); }
+void CSljitRecompilerOps::SPECIAL_SLLV() { Alu32(SLJIT_MSHL32, m_Opcode.rd, Src(m_Opcode.rt), Src(m_Opcode.rs)); }
+void CSljitRecompilerOps::SPECIAL_SRLV() { Alu32(SLJIT_MLSHR32, m_Opcode.rd, Src(m_Opcode.rt), Src(m_Opcode.rs)); }
+void CSljitRecompilerOps::SPECIAL_SRAV() { Alu32(SLJIT_MASHR32, m_Opcode.rd, Src(m_Opcode.rt), Src(m_Opcode.rs)); }
+void CSljitRecompilerOps::SPECIAL_DSLLV() { Alu64(SLJIT_MSHL, m_Opcode.rd, Src(m_Opcode.rt), Src(m_Opcode.rs)); }
+void CSljitRecompilerOps::SPECIAL_DSRLV() { Alu64(SLJIT_MLSHR, m_Opcode.rd, Src(m_Opcode.rt), Src(m_Opcode.rs)); }
+void CSljitRecompilerOps::SPECIAL_DSRAV() { Alu64(SLJIT_MASHR, m_Opcode.rd, Src(m_Opcode.rt), Src(m_Opcode.rs)); }
+void CSljitRecompilerOps::SPECIAL_DSLL() { Alu64(SLJIT_SHL, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa)); }
+void CSljitRecompilerOps::SPECIAL_DSRL() { Alu64(SLJIT_LSHR, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa)); }
+void CSljitRecompilerOps::SPECIAL_DSRA() { Alu64(SLJIT_ASHR, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa)); }
+void CSljitRecompilerOps::SPECIAL_DSLL32() { Alu64(SLJIT_SHL, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa + 32)); }
+void CSljitRecompilerOps::SPECIAL_DSRL32() { Alu64(SLJIT_LSHR, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa + 32)); }
+void CSljitRecompilerOps::SPECIAL_DSRA32() { Alu64(SLJIT_ASHR, m_Opcode.rd, Src(m_Opcode.rt), Imm(m_Opcode.sa + 32)); }
+
+void CSljitRecompilerOps::SPECIAL_ADD() { SPECIAL_ADDU(); }
+void CSljitRecompilerOps::SPECIAL_ADDU() { Alu32(SLJIT_ADD32, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+void CSljitRecompilerOps::SPECIAL_SUB() { SPECIAL_SUBU(); }
+void CSljitRecompilerOps::SPECIAL_SUBU() { Alu32(SLJIT_SUB32, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+void CSljitRecompilerOps::SPECIAL_AND() { Alu64(SLJIT_AND, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+void CSljitRecompilerOps::SPECIAL_OR() { Alu64(SLJIT_OR, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+void CSljitRecompilerOps::SPECIAL_XOR() { Alu64(SLJIT_XOR, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+void CSljitRecompilerOps::SPECIAL_SLT() { SetIfLess(m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt), true); }
+void CSljitRecompilerOps::SPECIAL_SLTU() { SetIfLess(m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt), false); }
+void CSljitRecompilerOps::SPECIAL_DADD() { SPECIAL_DADDU(); }
+void CSljitRecompilerOps::SPECIAL_DADDU() { Alu64(SLJIT_ADD, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+void CSljitRecompilerOps::SPECIAL_DSUB() { SPECIAL_DSUBU(); }
+void CSljitRecompilerOps::SPECIAL_DSUBU() { Alu64(SLJIT_SUB, m_Opcode.rd, Src(m_Opcode.rs), Src(m_Opcode.rt)); }
+
+void CSljitRecompilerOps::SPECIAL_NOR()
+{
+    if (m_Opcode.rd != 0)
+    {
+        Operand Source1 = Src(m_Opcode.rs), Source2 = Src(m_Opcode.rt);
+        sljit_s32 Dst = Dest(m_Opcode.rd);
+        Op2(SLJIT_OR, Host(Dst), Source1, Source2);
+        Op2(SLJIT_XOR, Host(Dst), Host(Dst), Imm(-1));
+        Commit(m_Opcode.rd, Dst);
+    }
+}
+
+// Multiply and divide
+
+void CSljitRecompilerOps::SPECIAL_MFLO()
+{
+    if (m_Opcode.rd != 0)
+    {
+        sljit_s32 Dst = Dest(m_Opcode.rd);
+        Op1(SLJIT_MOV, Host(Dst), State(m_Opcode.funct == R4300i_SPECIAL_MFLO ? &g_Reg->m_LO : &g_Reg->m_HI));
+        Commit(m_Opcode.rd, Dst);
+    }
+}
+
+void CSljitRecompilerOps::SPECIAL_MTLO()
+{
+    Op1(SLJIT_MOV, State(m_Opcode.funct == R4300i_SPECIAL_MTLO ? &g_Reg->m_LO : &g_Reg->m_HI), Src(m_Opcode.rs));
+}
+
+void CSljitRecompilerOps::SPECIAL_MFHI() { SPECIAL_MFLO(); }
+void CSljitRecompilerOps::SPECIAL_MTHI() { SPECIAL_MTLO(); }
+
+void CSljitRecompilerOps::Multiply32(sljit_s32 Extend)
+{
+    Op1(Extend, Host(SLJIT_R0), Src(m_Opcode.rs));
+    Op1(Extend, Host(SLJIT_R1), Src(m_Opcode.rt));
+    Op2(SLJIT_MUL, Host(SLJIT_R0), Host(SLJIT_R0), Host(SLJIT_R1));
+    Op1(SLJIT_MOV_S32, Host(SLJIT_R1), Host(SLJIT_R0));
+    Op1(SLJIT_MOV, State(&g_Reg->m_LO), Host(SLJIT_R1));
+    Op2(SLJIT_ASHR, Host(SLJIT_R0), Host(SLJIT_R0), Imm(32));
+    Op1(SLJIT_MOV, State(&g_Reg->m_HI), Host(SLJIT_R0));
+}
+
+void CSljitRecompilerOps::Multiply64(sljit_s32 Op)
+{
+    Op1(SLJIT_MOV, Host(SLJIT_R0), Src(m_Opcode.rs));
+    Op1(SLJIT_MOV, Host(SLJIT_R1), Src(m_Opcode.rt));
+    sljit_emit_op0(m_Compiler, Op);
+    Op1(SLJIT_MOV, State(&g_Reg->m_LO), Host(SLJIT_R0));
+    Op1(SLJIT_MOV, State(&g_Reg->m_HI), Host(SLJIT_R1));
+}
+
+void CSljitRecompilerOps::SPECIAL_MULT() { Multiply32(SLJIT_MOV_S32); }
+void CSljitRecompilerOps::SPECIAL_MULTU() { Multiply32(SLJIT_MOV_U32); }
+void CSljitRecompilerOps::SPECIAL_DMULT() { Multiply64(SLJIT_LMUL_SW); }
+void CSljitRecompilerOps::SPECIAL_DMULTU() { Multiply64(SLJIT_LMUL_UW); }
+
+void CSljitRecompilerOps::Divide(sljit_s32 Op, bool Is32Bit, bool Signed)
+{
+    const sljit_s32 Size = Is32Bit ? SLJIT_32 : 0;
+
+    Op1(Is32Bit ? SLJIT_MOV32 : SLJIT_MOV, Host(SLJIT_R1), Src(m_Opcode.rt));
+    Op1(Is32Bit ? SLJIT_MOV32 : SLJIT_MOV, Host(SLJIT_R0), Src(m_Opcode.rs));
+    sljit_jump * ByZero = Compare(SLJIT_EQUAL | Size, Host(SLJIT_R1), Imm(0));
+    sljit_jump * ByMinusOne = nullptr;
+    sljit_jump * Done = nullptr;
+    if (Signed)
+    {
+        // The host faults on the smallest number divided by -1
+        ByMinusOne = Compare(SLJIT_EQUAL | Size, Host(SLJIT_R1), Imm(-1));
+    }
+    sljit_emit_op0(m_Compiler, Op);
+    if (Signed)
+    {
+        Done = Jump(SLJIT_JUMP);
+        SetHere(ByMinusOne);
+        Op2(SLJIT_SUB | Size, Host(SLJIT_R0), Imm(0), Host(SLJIT_R0));
+        Op1(SLJIT_MOV, Host(SLJIT_R1), Imm(0));
+    }
+    if (Is32Bit)
+    {
+        sljit_jump * NotZero = Jump(SLJIT_JUMP);
+        SetHere(ByZero);
+        Op1(SLJIT_MOV, Host(SLJIT_R0), Imm(0));
+        Op1(SLJIT_MOV, Host(SLJIT_R1), Imm(0));
+        SetHere(NotZero);
+    }
+    if (Done != nullptr)
+    {
+        SetHere(Done);
+    }
+    if (Is32Bit)
+    {
+        Op1(SLJIT_MOV_S32, Host(SLJIT_R0), Host(SLJIT_R0));
+        Op1(SLJIT_MOV_S32, Host(SLJIT_R1), Host(SLJIT_R1));
+    }
+    Op1(SLJIT_MOV, State(&g_Reg->m_LO), Host(SLJIT_R0));
+    Op1(SLJIT_MOV, State(&g_Reg->m_HI), Host(SLJIT_R1));
+    if (!Is32Bit)
+    {
+        SetHere(ByZero);
+    }
+}
+
+void CSljitRecompilerOps::SPECIAL_DIV() { Divide(SLJIT_DIVMOD_S32, true, true); }
+void CSljitRecompilerOps::SPECIAL_DIVU() { Divide(SLJIT_DIVMOD_U32, true, false); }
+void CSljitRecompilerOps::SPECIAL_DDIV() { Divide(SLJIT_DIVMOD_SW, false, true); }
+void CSljitRecompilerOps::SPECIAL_DDIVU() { Divide(SLJIT_DIVMOD_UW, false, false); }
+
+// Memory
+
+CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, uint32_t Swizzle)
+{
+    Op2(SLJIT_ADD32, Host(SLJIT_R0), Src(m_Opcode.base), Imm((int16_t)m_Opcode.offset));
+    Op2(SLJIT_LSHR32, Host(SLJIT_R1), Host(SLJIT_R0), Imm(12));
+    Op1(SLJIT_MOV_U32, Host(SLJIT_R1), Host(SLJIT_R1));
+    if (Type == Access::Write)
+    {
+        Op2(SLJIT_ADD, Host(SLJIT_R1), Host(SLJIT_R1), Imm(CStateRegion::TlbMapEntries));
+    }
+    Op1(SLJIT_MOV_U32, Host(SLJIT_R1), { SLJIT_MEM2(Base, SLJIT_R1), 2 });
+
+    MemoryAccess Memory;
+    Memory.NoTlbEntry = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R1), Imm(-1));
+    if (Swizzle != 0)
+    {
+        Op2(SLJIT_XOR32, Host(SLJIT_R0), Host(SLJIT_R0), Imm(Swizzle));
+    }
+    // The sum of map entry and address wraps at 32 bits
+    Op2(SLJIT_ADD32, Host(SLJIT_R0), Host(SLJIT_R0), Host(SLJIT_R1));
+    Op1(SLJIT_MOV_U32, Host(SLJIT_R0), Host(SLJIT_R0));
+    Memory.Instruction = sljit_emit_label(m_Compiler);
+    return Memory;
+}
+
+void CSljitRecompilerOps::AddColdAccess(const MemoryAccess & Memory)
+{
+    sljit_label * Continue = sljit_emit_label(m_Compiler);
+    const OPCODE Opcode = m_Opcode;
+    const uint32_t PC = m_CompilePC;
+    const STEP_TYPE NextInstruction = m_NextInstruction;
+    const bool JumpTestsTimer = m_JumpTestsTimer;
+    const uint32_t Cycles = m_RegWorkingSet.GetBlockCycleCount();
+
+    m_ColdPaths.push_back([=]()
+    {
+        sljit_label * ColdPath = sljit_emit_label(m_Compiler);
+        sljit_set_label(Memory.NoTlbEntry, ColdPath);
+        m_FaultEntries.push_back({ Memory.Instruction, ColdPath });
+
+        m_Opcode = Opcode;
+        m_CompilePC = PC;
+        m_NextInstruction = NextInstruction;
+        m_JumpTestsTimer = JumpTestsTimer;
+        m_RegWorkingSet.SetBlockCycleCount(Cycles);
+#ifdef LUNA_JIT_COMPARE
+        InterpretExactTimer();
+#else
+        Interpret();
+#endif
+        sljit_set_label(Jump(SLJIT_JUMP), Continue);
+    });
+}
+
+bool CSljitRecompilerOps::InterpretMemory(Access Type) const
+{
+    return isDebugging() && (Type == Access::Read ? HaveReadBP() : HaveWriteBP());
+}
+
+void CSljitRecompilerOps::Load(sljit_s32 Op, uint32_t Swizzle)
+{
+    if (InterpretMemory(Access::Read))
+    {
+        InterpretExactTimer();
+        return;
+    }
+    MemoryAccess Memory = EmitAddress(Access::Read, Swizzle);
+    sljit_s32 Dst = Dest(m_Opcode.rt);
+    Op1(Op, Host(Dst), { SLJIT_MEM1(SLJIT_R0), 0 });
+    if (m_Opcode.op == R4300i_LD)
+    {
+        Op2(SLJIT_ROTL, Host(Dst), Host(Dst), Imm(32));
+    }
+    if (m_Opcode.rt != 0)
+    {
+        Commit(m_Opcode.rt, Dst);
+    }
+    AddColdAccess(Memory);
+}
+
+void CSljitRecompilerOps::Store(sljit_s32 Op, uint32_t Swizzle)
+{
+    if (InterpretMemory(Access::Write) || (m_Opcode.op == R4300i_SW && RamProducingEntropyBits != 0))
+    {
+        InterpretExactTimer();
+        return;
+    }
+    Op1(SLJIT_MOV, Host(SLJIT_R2), Src(m_Opcode.rt));
+    if (m_Opcode.op == R4300i_SD)
+    {
+        Op2(SLJIT_ROTL, Host(SLJIT_R2), Host(SLJIT_R2), Imm(32));
+    }
+    MemoryAccess Memory = EmitAddress(Access::Write, Swizzle);
+    Op1(Op, { SLJIT_MEM1(SLJIT_R0), 0 }, Host(SLJIT_R2));
+    AddColdAccess(Memory);
+}
+
+void CSljitRecompilerOps::LB() { Load(SLJIT_MOV_S8, 3); }
+void CSljitRecompilerOps::LBU() { Load(SLJIT_MOV_U8, 3); }
+void CSljitRecompilerOps::LH() { Load(SLJIT_MOV_S16, 2); }
+void CSljitRecompilerOps::LHU() { Load(SLJIT_MOV_U16, 2); }
+void CSljitRecompilerOps::LW() { Load(SLJIT_MOV_S32, 0); }
+void CSljitRecompilerOps::LWU() { Load(SLJIT_MOV_U32, 0); }
+void CSljitRecompilerOps::LD() { Load(SLJIT_MOV, 0); }
+void CSljitRecompilerOps::SB() { Store(SLJIT_MOV_U8, 3); }
+void CSljitRecompilerOps::SH() { Store(SLJIT_MOV_U16, 2); }
+void CSljitRecompilerOps::SW() { Store(SLJIT_MOV32, 0); }
+void CSljitRecompilerOps::SD() { Store(SLJIT_MOV, 0); }
+
+void CSljitRecompilerOps::LWL() { InterpretExactTimer(); }
+void CSljitRecompilerOps::LWR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::LDL() { InterpretExactTimer(); }
+void CSljitRecompilerOps::LDR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::SWL() { InterpretExactTimer(); }
+void CSljitRecompilerOps::SWR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::SDL() { InterpretExactTimer(); }
+void CSljitRecompilerOps::SDR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::LL() { InterpretExactTimer(); }
+void CSljitRecompilerOps::SC() { InterpretExactTimer(); }
+
+void CSljitRecompilerOps::LWC1()
+{
+    CompileCop1Test();
+    if (InterpretMemory(Access::Read))
+    {
+        InterpretExactTimer();
+        return;
+    }
+    MemoryAccess Memory = EmitAddress(Access::Read, 0);
+    Op1(SLJIT_MOV32, Host(SLJIT_R0), { SLJIT_MEM1(SLJIT_R0), 0 });
+    Op1(SLJIT_MOV32, FprS(m_Opcode.ft, SLJIT_R1), Host(SLJIT_R0));
+    AddColdAccess(Memory);
+}
+
+void CSljitRecompilerOps::LDC1()
+{
+    CompileCop1Test();
+    if (InterpretMemory(Access::Read))
+    {
+        InterpretExactTimer();
+        return;
+    }
+    MemoryAccess Memory = EmitAddress(Access::Read, 0);
+    Op1(SLJIT_MOV, Host(SLJIT_R0), { SLJIT_MEM1(SLJIT_R0), 0 });
+    Op2(SLJIT_ROTL, Host(SLJIT_R0), Host(SLJIT_R0), Imm(32));
+    Op1(SLJIT_MOV, FprD(m_Opcode.ft, SLJIT_R1), Host(SLJIT_R0));
+    AddColdAccess(Memory);
+}
+
+void CSljitRecompilerOps::SWC1()
+{
+    CompileCop1Test();
+    if (InterpretMemory(Access::Write) || RamProducingEntropyBits != 0)
+    {
+        InterpretExactTimer();
+        return;
+    }
+    Op1(SLJIT_MOV32, Host(SLJIT_R2), FprS(m_Opcode.ft, SLJIT_R2));
+    MemoryAccess Memory = EmitAddress(Access::Write, 0);
+    Op1(SLJIT_MOV32, { SLJIT_MEM1(SLJIT_R0), 0 }, Host(SLJIT_R2));
+    AddColdAccess(Memory);
+}
+
+void CSljitRecompilerOps::SDC1()
+{
+    CompileCop1Test();
+    if (InterpretMemory(Access::Write))
+    {
+        InterpretExactTimer();
+        return;
+    }
+    Op1(SLJIT_MOV, Host(SLJIT_R2), FprD(m_Opcode.ft, SLJIT_R2));
+    Op2(SLJIT_ROTL, Host(SLJIT_R2), Host(SLJIT_R2), Imm(32));
+    MemoryAccess Memory = EmitAddress(Access::Write, 0);
+    Op1(SLJIT_MOV, { SLJIT_MEM1(SLJIT_R0), 0 }, Host(SLJIT_R2));
+    AddColdAccess(Memory);
+}
+
+void CSljitRecompilerOps::CACHE()
+{
+    if (g_Settings->LoadDword(Game_SMM_Cache) != 0 && (m_Opcode.rt == 0 || m_Opcode.rt == 16))
+    {
+        Op2(SLJIT_ADD32, Host(SLJIT_R0), Src(m_Opcode.base), Imm((int16_t)m_Opcode.offset));
+        Call(SLJIT_ARGS1V(32), SLJIT_FUNC_ADDR(SljitHelpers::ClearCache));
+    }
+}
+
+// Coprocessor 0
+
+void CSljitRecompilerOps::COP0_MF()
+{
+    if (m_Opcode.rd == 9)
+    {
+        InterpretExactTimer();
+        return;
+    }
+    if (m_Opcode.rt != 0)
+    {
+        sljit_s32 Dst = Dest(m_Opcode.rt);
+        Op1(SLJIT_MOV_S32, Host(Dst), State(&g_Reg->m_CP0[m_Opcode.rd]));
+        Commit(m_Opcode.rt, Dst);
+    }
+}
+
+void CSljitRecompilerOps::COP0_DMF()
+{
+    COP0_MF();
+}
+
+void CSljitRecompilerOps::COP0_MT()
+{
+    switch (m_Opcode.rd)
+    {
+    case 0: // Index
+    case 2: // EntryLo0
+    case 3: // EntryLo1
+    case 5: // PageMask
+    case 10: // Entry Hi
+    case 14: // EPC
+    case 16: // Config
+    case 18: // WatchLo
+    case 19: // WatchHi
+    case 28: // Tag lo
+    case 29: // Tag Hi
+    case 30: // ErrEPC
+        Op1(SLJIT_MOV32, State(&g_Reg->m_CP0[m_Opcode.rd]), Src(m_Opcode.rt));
+        break;
+    default:
+        InterpretExactTimer();
+        m_RegWorkingSet.SetFpuBeenUsed(false);
+        break;
+    }
+}
+
+void CSljitRecompilerOps::COP0_DMT()
+{
+    COP0_MT();
+}
+
+void CSljitRecompilerOps::COP0_CO_TLBR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::COP0_CO_TLBWI() { InterpretExactTimer(); }
+void CSljitRecompilerOps::COP0_CO_TLBWR() { InterpretExactTimer(); }
+void CSljitRecompilerOps::COP0_CO_TLBP() { InterpretExactTimer(); }
+
+void CSljitRecompilerOps::COP0_CO_ERET()
+{
+    InterpretExactTimer();
+    if (m_NextInstruction == NORMAL)
+    {
+        m_NextInstruction = END_BLOCK;
+    }
+}
+
+// Coprocessor 1
+
+void CSljitRecompilerOps::CompileCop1Test()
+{
+    if (m_RegWorkingSet.GetFpuBeenUsed())
+    {
+        return;
+    }
+    Operand Status = State(&g_Reg->STATUS_REGISTER);
+    sljit_emit_op2u(m_Compiler, SLJIT_AND32 | SLJIT_SET_Z, Status.Reg, Status.Value, SLJIT_IMM, STATUS_CU1);
+    sljit_jump * Usable = Jump(SLJIT_NOT_ZERO);
+    InterpretExactTimer();
+    SetHere(Usable);
+    m_RegWorkingSet.SetFpuBeenUsed(true);
+}
+
+void CSljitRecompilerOps::COP1_MF()
+{
+    CompileCop1Test();
+    if (m_Opcode.rt != 0)
+    {
+        const bool Double = m_Opcode.fmt == R4300i_COP1_DMF;
+        Operand Source = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
+        sljit_s32 Dst = Dest(m_Opcode.rt);
+        Op1(Double ? SLJIT_MOV : SLJIT_MOV_S32, Host(Dst), Source);
+        Commit(m_Opcode.rt, Dst);
+    }
+}
+
+void CSljitRecompilerOps::COP1_MT()
+{
+    CompileCop1Test();
+    const bool Double = m_Opcode.fmt == R4300i_COP1_DMT;
+    Operand Dst = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
+    Op1(Double ? SLJIT_MOV : SLJIT_MOV32, Dst, Src(m_Opcode.rt));
+}
+
+void CSljitRecompilerOps::COP1_DMF() { COP1_MF(); }
+void CSljitRecompilerOps::COP1_DMT() { COP1_MT(); }
+
+void CSljitRecompilerOps::COP1_CF()
+{
+    CompileCop1Test();
+    if (m_Opcode.rt != 0 && (m_Opcode.fs == 31 || m_Opcode.fs == 0))
+    {
+        sljit_s32 Dst = Dest(m_Opcode.rt);
+        Op1(SLJIT_MOV_S32, Host(Dst), State(&g_Reg->m_FPCR[m_Opcode.fs]));
+        Commit(m_Opcode.rt, Dst);
+    }
+}
+
+void CSljitRecompilerOps::COP1_CT()
+{
+    CompileCop1Test();
+    if (m_Opcode.fs == 31)
+    {
+        Interpret();
+    }
+}
+
+void CSljitRecompilerOps::Arithmetic(sljit_s32 Op, bool Double, bool TwoSources)
+{
+    CompileCop1Test();
+    const sljit_s32 Size = Double ? 0 : SLJIT_32;
+    Operand Source1 = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
+    if (TwoSources)
+    {
+        Operand Source2 = Double ? FprD(m_Opcode.ft, SLJIT_R2) : FprS(m_Opcode.ft, SLJIT_R2);
+        Fop2(Op | Size, Host(SLJIT_FR0), Source1, Source2);
+    }
+    else
+    {
+        Fop1(Op | Size, Host(SLJIT_FR0), Source1);
+    }
+    Fop1(SLJIT_MOV_F64 | Size, Double ? FprD(m_Opcode.fd, SLJIT_R1) : FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+void CSljitRecompilerOps::Move(bool Double)
+{
+    CompileCop1Test();
+    const sljit_s32 Op = Double ? SLJIT_MOV : SLJIT_MOV32;
+    Op1(Op, Host(SLJIT_R0), Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1));
+    Op1(Op, Double ? FprD(m_Opcode.fd, SLJIT_R1) : FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_R0));
+}
+
+void CSljitRecompilerOps::SquareRoot(bool Double)
+{
+    CompileCop1Test();
+#if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64
+    const sljit_s32 Size = Double ? 0 : SLJIT_32;
+    Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1));
+    const uint8_t Xmm = (uint8_t)sljit_get_register_index(SLJIT_FLOAT_REGISTER, SLJIT_FR0);
+    uint8_t Sqrt[] = { (uint8_t)(Double ? 0xF2 : 0xF3), 0x0F, 0x51, (uint8_t)(0xC0 | (Xmm << 3) | Xmm) };
+    sljit_emit_op_custom(m_Compiler, Sqrt, sizeof(Sqrt));
+    Fop1(SLJIT_MOV_F64 | Size, Double ? FprD(m_Opcode.fd, SLJIT_R1) : FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+#else
+    Interpret();
+#endif
+}
+
+void CSljitRecompilerOps::ToWord(bool Double, bool Truncate)
+{
+    CompileCop1Test();
+    const sljit_s32 Size = Double ? 0 : SLJIT_32;
+    Operand Source = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
+    if (Truncate)
+    {
+        Fop1(SLJIT_CONV_S32_FROM_F64 | Size, Host(SLJIT_R0), Source);
+    }
+    else
+    {
+#if defined(SLJIT_CONFIG_X86_64) && SLJIT_CONFIG_X86_64
+        // SLJIT only truncates, this rounds as the current mode says
+        Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), Source);
+        const uint8_t Xmm = (uint8_t)sljit_get_register_index(SLJIT_FLOAT_REGISTER, SLJIT_FR0);
+        const uint8_t Reg = (uint8_t)sljit_get_register_index(SLJIT_GP_REGISTER, SLJIT_R0);
+        uint8_t Convert[] = { (uint8_t)(Double ? 0xF2 : 0xF3), 0x0F, 0x2D, (uint8_t)(0xC0 | (Reg << 3) | Xmm) };
+        sljit_emit_op_custom(m_Compiler, Convert, sizeof(Convert));
+#else
+        Interpret();
+        return;
+#endif
+    }
+    Op1(SLJIT_MOV32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_R0));
+}
+
+void CSljitRecompilerOps::CompareFloat(bool Double)
+{
+    static const sljit_s32 Conditions[8][2] =
+    {
+        { 0, 0 },
+        { SLJIT_SET_UNORDERED, SLJIT_UNORDERED },
+        { SLJIT_SET_ORDERED_EQUAL, SLJIT_ORDERED_EQUAL },
+        { SLJIT_SET_UNORDERED_OR_EQUAL, SLJIT_UNORDERED_OR_EQUAL },
+        { SLJIT_SET_ORDERED_LESS, SLJIT_ORDERED_LESS },
+        { SLJIT_SET_UNORDERED_OR_LESS, SLJIT_UNORDERED_OR_LESS },
+        { SLJIT_SET_ORDERED_LESS_EQUAL, SLJIT_ORDERED_LESS_EQUAL },
+        { SLJIT_SET_UNORDERED_OR_LESS_EQUAL, SLJIT_UNORDERED_OR_LESS_EQUAL },
+    };
+    static_assert(FPCSR_C == 1 << 23, "The shift below creates FPCSR_C");
+
+    CompileCop1Test();
+    const sljit_s32 * Condition = Conditions[m_Opcode.funct & 7];
+    const Operand Control = State(&g_Reg->m_FPCR[31]);
+    if (Condition[0] != 0)
+    {
+        Operand Source1 = Double ? FprD(m_Opcode.fs, SLJIT_R1) : FprS(m_Opcode.fs, SLJIT_R1);
+        Operand Source2 = Double ? FprD(m_Opcode.ft, SLJIT_R2) : FprS(m_Opcode.ft, SLJIT_R2);
+        Fop1(SLJIT_CMP_F64 | (Double ? 0 : SLJIT_32) | Condition[0], Source1, Source2);
+        sljit_emit_op_flags(m_Compiler, SLJIT_MOV32, SLJIT_R0, 0, Condition[1]);
+        Op2(SLJIT_SHL32, Host(SLJIT_R0), Host(SLJIT_R0), Imm(23));
+    }
+    Op2(SLJIT_AND32, Control, Control, Imm(~(sljit_sw)FPCSR_C));
+    if (Condition[0] != 0)
+    {
+        Op2(SLJIT_OR32, Control, Control, Host(SLJIT_R0));
+    }
+}
+
+void CSljitRecompilerOps::COP1_S_ADD() { Arithmetic(SLJIT_ADD_F64, false, true); }
+void CSljitRecompilerOps::COP1_S_SUB() { Arithmetic(SLJIT_SUB_F64, false, true); }
+void CSljitRecompilerOps::COP1_S_MUL() { Arithmetic(SLJIT_MUL_F64, false, true); }
+void CSljitRecompilerOps::COP1_S_DIV() { Arithmetic(SLJIT_DIV_F64, false, true); }
+void CSljitRecompilerOps::COP1_S_ABS() { Arithmetic(SLJIT_ABS_F64, false, false); }
+void CSljitRecompilerOps::COP1_S_NEG() { Arithmetic(SLJIT_NEG_F64, false, false); }
+void CSljitRecompilerOps::COP1_S_SQRT() { SquareRoot(false); }
+void CSljitRecompilerOps::COP1_S_MOV() { Move(false); }
+void CSljitRecompilerOps::COP1_S_TRUNC_W() { ToWord(false, true); }
+void CSljitRecompilerOps::COP1_S_CVT_W() { ToWord(false, false); }
+void CSljitRecompilerOps::COP1_S_CMP() { CompareFloat(false); }
+void CSljitRecompilerOps::COP1_S_ROUND_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_TRUNC_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_CEIL_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_FLOOR_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_ROUND_W() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_CEIL_W() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_FLOOR_W() { Interpret(); }
+void CSljitRecompilerOps::COP1_S_CVT_L() { Interpret(); }
+
+void CSljitRecompilerOps::COP1_D_ADD() { Arithmetic(SLJIT_ADD_F64, true, true); }
+void CSljitRecompilerOps::COP1_D_SUB() { Arithmetic(SLJIT_SUB_F64, true, true); }
+void CSljitRecompilerOps::COP1_D_MUL() { Arithmetic(SLJIT_MUL_F64, true, true); }
+void CSljitRecompilerOps::COP1_D_DIV() { Arithmetic(SLJIT_DIV_F64, true, true); }
+void CSljitRecompilerOps::COP1_D_ABS() { Arithmetic(SLJIT_ABS_F64, true, false); }
+void CSljitRecompilerOps::COP1_D_NEG() { Arithmetic(SLJIT_NEG_F64, true, false); }
+void CSljitRecompilerOps::COP1_D_SQRT() { SquareRoot(true); }
+void CSljitRecompilerOps::COP1_D_MOV() { Move(true); }
+void CSljitRecompilerOps::COP1_D_TRUNC_W() { ToWord(true, true); }
+void CSljitRecompilerOps::COP1_D_CVT_W() { ToWord(true, false); }
+void CSljitRecompilerOps::COP1_D_CMP() { CompareFloat(true); }
+void CSljitRecompilerOps::COP1_D_ROUND_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_TRUNC_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_CEIL_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_FLOOR_L() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_ROUND_W() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_CEIL_W() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_FLOOR_W() { Interpret(); }
+void CSljitRecompilerOps::COP1_D_CVT_L() { Interpret(); }
+
+void CSljitRecompilerOps::COP1_S_CVT_D()
+{
+    CompileCop1Test();
+    Fop1(SLJIT_CONV_F64_FROM_F32, Host(SLJIT_FR0), FprS(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F64, FprD(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+void CSljitRecompilerOps::COP1_D_CVT_S()
+{
+    CompileCop1Test();
+    Fop1(SLJIT_CONV_F32_FROM_F64, Host(SLJIT_FR0), FprD(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+void CSljitRecompilerOps::COP1_W_CVT_S()
+{
+    CompileCop1Test();
+    Fop1(SLJIT_CONV_F32_FROM_S32, Host(SLJIT_FR0), FprS(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+void CSljitRecompilerOps::COP1_W_CVT_D()
+{
+    CompileCop1Test();
+    Fop1(SLJIT_CONV_F64_FROM_S32, Host(SLJIT_FR0), FprS(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F64, FprD(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+void CSljitRecompilerOps::COP1_L_CVT_S()
+{
+    CompileCop1Test();
+    Fop1(SLJIT_CONV_F32_FROM_SW, Host(SLJIT_FR0), FprD(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F32, FprS(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}
+
+void CSljitRecompilerOps::COP1_L_CVT_D()
+{
+    CompileCop1Test();
+    Fop1(SLJIT_CONV_F64_FROM_SW, Host(SLJIT_FR0), FprD(m_Opcode.fs, SLJIT_R1));
+    Fop1(SLJIT_MOV_F64, FprD(m_Opcode.fd, SLJIT_R1), Host(SLJIT_FR0));
+}

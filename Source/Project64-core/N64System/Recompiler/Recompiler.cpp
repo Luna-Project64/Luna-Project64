@@ -1,7 +1,17 @@
 #include "stdafx.h"
 #include <Common/SipHash.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
+#ifdef LUNA_SLJIT
+#include <Project64-core/N64System/Recompiler/sljit/FaultTable.h>
+#include <Project64-core/N64System/Recompiler/sljit/SljitHelpers.h>
+#include <Project64-core/N64System/Recompiler/sljit/SljitSelfTest.h>
+
+namespace Backend = SljitHelpers;
+#else
 #include <Project64-core/N64System/Recompiler/x86/HeavensGate.h>
+
+namespace Backend = HeavensGate;
+#endif
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
 #include <Project64-core/N64System/N64System.h>
@@ -51,6 +61,9 @@ void CRecompiler::Run()
 #endif
     __except_try()
     {
+#if defined(LUNA_SLJIT) && defined(LUNA_JIT_COMPARE)
+        SljitSelfTest();
+#endif
         if (g_System->LookUpMode() == FuncFind_VirtualLookup)
         {
             if (g_System->bSMM_ValidFunc())
@@ -126,7 +139,7 @@ void CRecompiler::RecompilerMain_VirtualTable()
             CCompiledFunc * info = table[TableEntry];
             if (info != nullptr)
             {
-                HeavensGate::Execute(info->Function());
+                Backend::Execute(info->Function());
                 continue;
             }
         }
@@ -153,7 +166,7 @@ void CRecompiler::RecompilerMain_VirtualTable()
         }
 
         table[TableEntry] = info;
-        HeavensGate::Execute(info->Function());
+        Backend::Execute(info->Function());
     }
 }
 
@@ -351,7 +364,7 @@ void CRecompiler::RecompilerMain_Lookup()
                 }
                 JumpTable()[PhysicalAddr >> 2] = info;
             }
-            HeavensGate::Execute(info->Function());
+            Backend::Execute(info->Function());
         }
         else
         {
@@ -555,7 +568,7 @@ void CRecompiler::RecompilerMain_Lookup_TLB()
                 }
                 JumpTable()[PhysicalAddr >> 2] = info;
             }
-            HeavensGate::Execute(info->Function());
+            Backend::Execute(info->Function());
         }
         else
         {
@@ -607,7 +620,7 @@ void CRecompiler::RecompilerMain_Lookup_validate()
                     continue;
                 }
             }
-            HeavensGate::Execute(info->Function());
+            Backend::Execute(info->Function());
         }
         else
         {
@@ -694,7 +707,7 @@ void CRecompiler::RecompilerMain_Lookup_validate_TLB()
                 uint64_t PreNonCPUTime = g_System->m_CPU_Usage.NonCPUTime();
                 HighResTimeStamp StartTime, EndTime;
                 StartTime.SetToNow();
-                HeavensGate::Execute(info->Function());
+                Backend::Execute(info->Function());
                 EndTime.SetToNow();
                 uint64_t PostNonCPUTime = g_System->m_CPU_Usage.NonCPUTime();
                 uint64_t TimeTaken = EndTime.GetMicroSeconds() - StartTime.GetMicroSeconds();
@@ -719,7 +732,7 @@ void CRecompiler::RecompilerMain_Lookup_validate_TLB()
             }
             else
             {
-                HeavensGate::Execute(info->Function());
+                Backend::Execute(info->Function());
             }
         }
         else
@@ -754,6 +767,9 @@ void CRecompiler::ResetRecompCode(bool bAllocate)
 {
     WriteTrace(TraceRecompiler, TraceDebug, "Start");
     CRecompMemory::Reset();
+#ifdef LUNA_SLJIT
+    g_FaultTable.Clear();
+#endif
     CFunctionMap::Reset(bAllocate);
 
     for (CCompiledFuncList::iterator iter = m_Functions.begin(); iter != m_Functions.end(); iter++)

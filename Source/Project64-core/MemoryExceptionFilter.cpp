@@ -1371,6 +1371,12 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     uint64_t Rip = lpEP->ContextRecord->Rip;
     if (dwExptCode == EXCEPTION_ACCESS_VIOLATION && g_FaultTable.Redirect(Rip))
     {
+        // RDRAM only faults on writes to pages protected because of recompiled code
+        if (MemAddress < g_MMU->RdramSize())
+        {
+            g_Recompiler->ClearRecompCode_Phys(MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
         lpEP->ContextRecord->Rip = Rip;
         return EXCEPTION_CONTINUE_EXECUTION;
     }
