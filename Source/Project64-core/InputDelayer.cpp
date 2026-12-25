@@ -25,6 +25,16 @@ bool InputDelayer::SampleInputLessThan::operator() (InputDelayer::TimePoint left
 
 InputDelayer::InputDelayer()
 {
+	start();
+}
+
+InputDelayer::~InputDelayer()
+{
+	stop();
+}
+
+void InputDelayer::start()
+{
 	std::lock_guard<std::mutex> lck1(m_StartStopMutex);
 	std::lock_guard<std::mutex> lck2(m_Mutex);
 	if (m_Running)
@@ -38,7 +48,7 @@ InputDelayer::InputDelayer()
 	m_Worker = std::thread{ &InputDelayer::work, this };
 }
 
-InputDelayer::~InputDelayer()
+void InputDelayer::stop()
 {
 	std::lock_guard<std::mutex> lck1(m_StartStopMutex);
 	if (!m_Worker.joinable())
@@ -54,8 +64,6 @@ InputDelayer::~InputDelayer()
 
 void InputDelayer::work()
 {
-	std::unique_lock<std::mutex> lck(m_Mutex);
-
 	// I have no clue what this does or if it is needed but I am sure it is of critical importance
 	auto ctl = g_Plugins->Control();
 	auto controls = ctl->PluginControllers();
@@ -88,6 +96,7 @@ void InputDelayer::work()
 		}
 	}
 
+	std::unique_lock<std::mutex> lck(m_Mutex);
 	while (m_Running)
 	{
 		auto res = m_CV.wait_until(lck, m_ExpectedWakeUpTime);
@@ -106,9 +115,18 @@ void InputDelayer::work()
 		}
 
 		auto now = Clock::now();
-		BUTTONS keys{};
-		// can technically unlock mutex for GetKeys but should not matter much
+		if (m_ExpectedWakeUpTime < now + std::chrono::milliseconds(MINIMAL_ERROR_MS))
+		{
+			m_ExpectedWakeUpTime = m_ExpectedPollingTime = now + estimateFrameTime();
+		}
+		else
+		{
+			m_ExpectedWakeUpTime = m_ExpectedPollingTime;
+		}
 
+		BUTTONS keys{};
+
+		lck.unlock();
 		if (controls->Present && controls->RawData)
 		{
 			if (auto fn = ctl->ReadController)
@@ -124,13 +142,11 @@ void InputDelayer::work()
 			if (auto fn = ctl->GetKeys) fn(0, &keys);
 		}
 
+		lck.lock();
+
 		m_SampledInputs.push({ now, keys.Value });
 
-		if (m_ExpectedWakeUpTime < now + std::chrono::milliseconds(MINIMAL_ERROR_MS))
-		{
-			m_ExpectedWakeUpTime = m_ExpectedPollingTime = now + estimateFrameTime();
-		}
-		else
+		if (m_ExpectedPollingTime < m_ExpectedWakeUpTime)
 		{
 			m_ExpectedWakeUpTime = m_ExpectedPollingTime;
 		}

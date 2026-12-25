@@ -93,6 +93,8 @@ void CPifRam::PifRamRead()
 
     CONTROL * Controllers = g_Plugins->Control()->PluginControllers();
 
+    bool NeedsFlush = g_InputDelayer == nullptr;
+
     int32_t Channel = 0;
     for (int32_t CurPos = 0; CurPos < 0x40; CurPos++)
     {
@@ -120,11 +122,16 @@ void CPifRam::PifRamRead()
                         if (g_Plugins->Control()->ReadController)
                         {
                             g_Plugins->Control()->ReadController(Channel, &m_PifRam[CurPos]);
+                            NeedsFlush = true;
                         }
                     }
                     else
                     {
                         ReadControllerCommand(Channel, &m_PifRam[CurPos]);
+                        if (Controllers[Channel].Plugin == PLUGIN_RAW && m_PifRam[CurPos + 2] != 0x01)
+                        {
+                            NeedsFlush = true;
+                        }
                     }
                 }
                 CurPos += m_PifRam[CurPos] + (m_PifRam[CurPos + 1] & 0x3F) + 1;
@@ -141,7 +148,7 @@ void CPifRam::PifRamRead()
             break;
         }
     }
-    if (g_Plugins->Control()->ReadController)
+    if (NeedsFlush && g_Plugins->Control()->ReadController)
     {
         g_Plugins->Control()->ReadController(-1, nullptr);
     }

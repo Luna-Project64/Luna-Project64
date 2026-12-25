@@ -612,14 +612,27 @@ bool CN64System::RunDiskComboImage(const char * FileLoc, const char * FileLocDis
     return true;
 }
 
+static void StartInputDelayer()
+{
+    if (!g_InputDelayer && g_BaseSystem->InputDelay() != 0)
+    {
+        g_InputDelayer = new InputDelayer();
+    }
+}
+
+static void StopInputDelayer()
+{
+    InputDelayer * Delayer = g_InputDelayer;
+    g_InputDelayer = nullptr;
+    delete Delayer;
+}
+
 void CN64System::RunLoadedImage(void)
 {
     WriteTrace(TraceN64System, TraceDebug, "Start");
     g_SummerCart = new CSummerCart();
     g_BaseSystem = new CN64System(g_Plugins, (uint32_t)time(nullptr), false, false);
     g_InputDelayerIncompatibleSettingsNotified = false;
-    if (0 != g_BaseSystem->InputDelay())
-        g_InputDelayer = new InputDelayer();
 
     if (g_BaseSystem)
     {
@@ -656,11 +669,7 @@ void CN64System::CloseSystem()
         delete g_SummerCart;
         g_SummerCart = nullptr;
     }
-    if (g_InputDelayer)
-    {
-        delete g_InputDelayer;
-        g_InputDelayer = nullptr;
-    }
+    StopInputDelayer();
     WriteTrace(TraceN64System, TraceDebug, "Done");
 }
 
@@ -880,6 +889,7 @@ void CN64System::GameReset()
 
 void CN64System::PluginReset()
 {
+    StopInputDelayer();
     if (!m_Plugins->ResetInUiThread(this))
     {
         g_Notify->DisplayMessage(5, MSG_PLUGIN_NOT_INIT);
@@ -904,6 +914,7 @@ void CN64System::PluginReset()
         m_Recomp->Reset();
     }
     m_Plugins->RomOpened();
+    StartInputDelayer();
     if (m_SyncCPU)
     {
         m_SyncCPU->m_Plugins->RomOpened();
@@ -1319,6 +1330,7 @@ void CN64System::ExecuteCPU()
     m_EndEmulation = false;
 
     m_Plugins->RomOpened();
+    StartInputDelayer();
     if (m_SyncCPU)
     {
         m_SyncCPU->m_Plugins->RomOpened();
@@ -1350,6 +1362,7 @@ void CN64System::ExecuteCPU()
     WriteTrace(TraceN64System, TraceDebug, "CPU finished executing");
     CpuStopped();
     WriteTrace(TraceN64System, TraceDebug, "Notifying plugins ROM is done");
+    StopInputDelayer();
     m_Plugins->RomClosed();
     if (m_SyncCPU)
     {
