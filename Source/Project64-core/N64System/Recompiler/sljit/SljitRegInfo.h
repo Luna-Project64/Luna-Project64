@@ -18,6 +18,9 @@ public:
         BankCount,
     };
 
+    // Not an N64 register: the host address that register 29 points to
+    static constexpr uint32_t StackPointer = 32;
+
     static constexpr size_t MaxSlots = 32;
     static constexpr size_t NoSlot = (size_t)-1;
 

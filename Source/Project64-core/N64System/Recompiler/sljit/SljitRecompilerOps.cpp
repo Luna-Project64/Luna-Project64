@@ -86,6 +86,35 @@ namespace
         return Written != 0 && (Written == Reg1 || Written == Reg2);
     }
 
+    // The page of the stack is only looked up when register 29 gets another value
+    bool UsesStackPointer(OPCODE Opcode)
+    {
+        if (Opcode.base != 29 || !g_System->bFastSP())
+        {
+            return false;
+        }
+        switch (Opcode.op)
+        {
+        case R4300i_LB:
+        case R4300i_LBU:
+        case R4300i_LH:
+        case R4300i_LHU:
+        case R4300i_LW:
+        case R4300i_LWU:
+        case R4300i_LD:
+        case R4300i_LWC1:
+        case R4300i_LDC1:
+        case R4300i_SB:
+        case R4300i_SH:
+        case R4300i_SW:
+        case R4300i_SD:
+        case R4300i_SWC1:
+        case R4300i_SDC1:
+            return true;
+        }
+        return false;
+    }
+
     uint32_t ReadRegisters(OPCODE Opcode)
     {
         const uint32_t Rs = 1u << Opcode.rs, Rt = 1u << Opcode.rt;
@@ -253,6 +282,10 @@ void CSljitRecompilerOps::Commit(uint32_t Reg, sljit_s32 HostReg)
     if (m_CacheRegisters)
     {
         m_RegWorkingSet.m_Slots[CRegInfo::Gpr][m_RegWorkingSet.Find(CRegInfo::Gpr, Reg)].Dirty = true;
+        if (Reg == 29)
+        {
+            DropStackPointer();
+        }
         return;
     }
     Op1(SLJIT_MOV, State(&g_Reg->m_GPR[Reg]), Host(HostReg));
@@ -319,6 +352,10 @@ void CSljitRecompilerOps::StoreSlot(const CRegInfo & RegSet, Bank Type, size_t S
     const uint32_t Reg = RegSet.m_Slots[Type][Slot].Reg;
     if (Type == CRegInfo::Gpr)
     {
+        if (Reg == CRegInfo::StackPointer)
+        {
+            return;
+        }
         Op1(SLJIT_MOV, State(&g_Reg->m_GPR[Reg]), Host(HostReg(Type, Slot)));
         return;
     }
@@ -331,6 +368,11 @@ void CSljitRecompilerOps::LoadSlot(const CRegInfo & RegSet, Bank Type, size_t Sl
     const uint32_t Reg = RegSet.m_Slots[Type][Slot].Reg;
     if (Type == CRegInfo::Gpr)
     {
+        if (Reg == CRegInfo::StackPointer)
+        {
+            EmitStackPointer(HostReg(Type, Slot), State(&g_Reg->m_GPR[29]));
+            return;
+        }
         Op1(SLJIT_MOV, Host(HostReg(Type, Slot)), State(&g_Reg->m_GPR[Reg]));
         return;
     }
@@ -350,6 +392,37 @@ void CSljitRecompilerOps::MoveSlot(Bank Type, size_t To, size_t From)
     }
     m_RegWorkingSet.m_Slots[Type][To] = m_RegWorkingSet.m_Slots[Type][From];
     m_RegWorkingSet.m_Slots[Type][From] = CRegInfo::SLOT();
+}
+
+void CSljitRecompilerOps::DropStackPointer()
+{
+    const size_t Slot = m_RegWorkingSet.Find(CRegInfo::Gpr, CRegInfo::StackPointer);
+    if (Slot != CRegInfo::NoSlot)
+    {
+        m_RegWorkingSet.m_Slots[CRegInfo::Gpr][Slot] = CRegInfo::SLOT();
+    }
+}
+
+/*
+ * A stack without a TLB entry gets an address that nothing is ever mapped to.
+ * The accesses then fault, and the interpreter raises the exception. The write
+ * map is used because a page that can be written can also be read.
+ */
+void CSljitRecompilerOps::EmitStackPointer(sljit_s32 HostReg, Operand Register)
+{
+    constexpr uint32_t UnusedPhysicalAddress = 0x0C000000;
+
+    Op1(SLJIT_MOV_U32, Host(SLJIT_R1), Register);
+    Op2(SLJIT_LSHR, Host(SLJIT_R0), Host(SLJIT_R1), Imm(12));
+    Op2(SLJIT_ADD, Host(SLJIT_R0), Host(SLJIT_R0), Imm(CStateRegion::TlbMapEntries));
+    Op1(SLJIT_MOV_U32, Host(SLJIT_R0), { SLJIT_MEM2(Base, SLJIT_R0), 2 });
+    sljit_jump * Unmapped = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R0), Imm(-1));
+    Op2(SLJIT_ADD32, Host(HostReg), Host(SLJIT_R0), Host(SLJIT_R1));
+    Op1(SLJIT_MOV_U32, Host(HostReg), Host(HostReg));
+    sljit_jump * Mapped = Jump(SLJIT_JUMP);
+    SetHere(Unmapped);
+    Op1(SLJIT_MOV, Host(HostReg), Imm((sljit_sw)(g_MMU->Rdram() + UnusedPhysicalAddress)));
+    SetHere(Mapped);
 }
 
 void CSljitRecompilerOps::StoreDirty(const CRegInfo & RegSet)
@@ -384,6 +457,7 @@ void CSljitRecompilerOps::WriteBack(CRegInfo & RegSet)
  */
 void CSljitRecompilerOps::DropClobbered(uint32_t WrittenReg)
 {
+    DropStackPointer();
     for (size_t Slot = 0; Slot < SlotCount[CRegInfo::Gpr]; Slot++)
     {
         CRegInfo::SLOT & Entry = m_RegWorkingSet.m_Slots[CRegInfo::Gpr][Slot];
@@ -500,11 +574,18 @@ void CSljitRecompilerOps::SyncWorkingSet(const CRegInfo & To, uint32_t TargetPC)
 
         for (size_t Slot = 0; Slot < SlotCount[Type]; Slot++)
         {
-            if (To.m_Slots[Type][Slot].Reg != 0 && From.m_Slots[Type][Slot].Reg == 0)
+            const uint32_t Reg = To.m_Slots[Type][Slot].Reg;
+            if (Reg != 0 && From.m_Slots[Type][Slot].Reg == 0 && !(Type == CRegInfo::Gpr && Reg == CRegInfo::StackPointer))
             {
                 LoadSlot(To, Type, Slot);
             }
         }
+    }
+    if (To.Find(CRegInfo::Gpr, CRegInfo::StackPointer) != CRegInfo::NoSlot && From.Find(CRegInfo::Gpr, CRegInfo::StackPointer) == CRegInfo::NoSlot)
+    {
+        const size_t Register = To.Find(CRegInfo::Gpr, 29);
+        EmitStackPointer(HostReg(CRegInfo::Gpr, To.Find(CRegInfo::Gpr, CRegInfo::StackPointer)),
+            Register != CRegInfo::NoSlot ? Host(HostReg(CRegInfo::Gpr, Register)) : State(&g_Reg->m_GPR[29]));
     }
     const uint32_t Cycles = From.GetBlockCycleCount();
     From = To;
@@ -530,6 +611,7 @@ CRegInfo CSljitRecompilerOps::LoopRegisters(const CRegInfo & Enter, uint32_t Las
             Uses[CRegInfo::Gpr][Reg] += (Read >> Reg) & 1;
         }
         Uses[CRegInfo::Gpr][Write] += 1;
+        Uses[CRegInfo::Gpr][CRegInfo::StackPointer] += UsesStackPointer(Opcode) ? 1 : 0;
         Written[CRegInfo::Gpr][Write] = true;
 
         const FloatOperands Float = FloatRegisters(Opcode);
@@ -1631,7 +1713,23 @@ void CSljitRecompilerOps::SetIfLess(uint32_t Reg, Operand Source1, Operand Sourc
 }
 
 void CSljitRecompilerOps::ADDI() { ADDIU(); }
-void CSljitRecompilerOps::ADDIU() { Alu32(SLJIT_ADD32, m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate)); }
+
+void CSljitRecompilerOps::ADDIU()
+{
+    const Operand Source = Src(m_Opcode.rs);
+    const size_t Slot = m_RegWorkingSet.Find(CRegInfo::Gpr, CRegInfo::StackPointer);
+    const bool KeepPointer = m_Opcode.rs == 29 && m_Opcode.rt == 29 && Slot != CRegInfo::NoSlot;
+    const CRegInfo::SLOT Pointer = KeepPointer ? m_RegWorkingSet.m_Slots[CRegInfo::Gpr][Slot] : CRegInfo::SLOT();
+
+    Alu32(SLJIT_ADD32, m_Opcode.rt, Source, Imm((int16_t)m_Opcode.immediate));
+    if (KeepPointer)
+    {
+        const Operand HostPointer = Host(HostReg(CRegInfo::Gpr, Slot));
+        Op2(SLJIT_ADD, HostPointer, HostPointer, Imm((int16_t)m_Opcode.immediate));
+        m_RegWorkingSet.m_Slots[CRegInfo::Gpr][Slot] = Pointer;
+    }
+}
+
 void CSljitRecompilerOps::SLTI() { SetIfLess(m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate), true); }
 void CSljitRecompilerOps::SLTIU() { SetIfLess(m_Opcode.rt, Src(m_Opcode.rs), Imm((int16_t)m_Opcode.immediate), false); }
 void CSljitRecompilerOps::ANDI() { Alu64(SLJIT_AND, m_Opcode.rt, Src(m_Opcode.rs), Imm((uint16_t)m_Opcode.immediate)); }
@@ -1790,8 +1888,37 @@ void CSljitRecompilerOps::SPECIAL_DDIVU() { Divide(SLJIT_DIVMOD_UW, false, false
 
 // Memory
 
+// Caches what EmitAddress() needs, so that it does not change the working set
+void CSljitRecompilerOps::PrepareAddress()
+{
+    if (!m_CacheRegisters || !UsesStackPointer(m_Opcode))
+    {
+        Src(m_Opcode.base);
+        return;
+    }
+    size_t Slot = m_RegWorkingSet.Find(CRegInfo::Gpr, CRegInfo::StackPointer);
+    if (Slot == CRegInfo::NoSlot)
+    {
+        const Operand Register = Src(29);
+        Slot = Allocate(CRegInfo::Gpr, CRegInfo::StackPointer);
+        EmitStackPointer(HostReg(CRegInfo::Gpr, Slot), Register);
+    }
+    m_RegWorkingSet.Touch(CRegInfo::Gpr, Slot);
+}
+
 CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, uint32_t Swizzle)
 {
+    MemoryAccess Memory = {};
+    PrepareAddress();
+    const size_t Pointer = m_RegWorkingSet.Find(CRegInfo::Gpr, CRegInfo::StackPointer);
+    if (Pointer != CRegInfo::NoSlot && UsesStackPointer(m_Opcode))
+    {
+        // The stack is aligned, so the offset can be swizzled instead of the address
+        Memory.Address = { SLJIT_MEM1(HostReg(CRegInfo::Gpr, Pointer)), (int16_t)m_Opcode.offset ^ (int32_t)Swizzle };
+        Memory.Instruction = sljit_emit_label(m_Compiler);
+        return Memory;
+    }
+
     Op2(SLJIT_ADD32, Host(SLJIT_R0), Src(m_Opcode.base), Imm((int16_t)m_Opcode.offset));
     Op2(SLJIT_LSHR32, Host(SLJIT_R1), Host(SLJIT_R0), Imm(12));
     Op1(SLJIT_MOV_U32, Host(SLJIT_R1), Host(SLJIT_R1));
@@ -1801,7 +1928,6 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     }
     Op1(SLJIT_MOV_U32, Host(SLJIT_R1), { SLJIT_MEM2(Base, SLJIT_R1), 2 });
 
-    MemoryAccess Memory;
     Memory.NoTlbEntry = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R1), Imm(-1));
     if (Swizzle != 0)
     {
@@ -1810,6 +1936,7 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     // The sum of map entry and address wraps at 32 bits
     Op2(SLJIT_ADD32, Host(SLJIT_R0), Host(SLJIT_R0), Host(SLJIT_R1));
     Op1(SLJIT_MOV_U32, Host(SLJIT_R0), Host(SLJIT_R0));
+    Memory.Address = { SLJIT_MEM1(SLJIT_R0), 0 };
     Memory.Instruction = sljit_emit_label(m_Compiler);
     return Memory;
 }
@@ -1834,7 +1961,10 @@ void CSljitRecompilerOps::AddColdAccess(const MemoryAccess & Memory, const CRegI
     m_ColdPaths.push_back([=]()
     {
         sljit_label * ColdPath = sljit_emit_label(m_Compiler);
-        sljit_set_label(Memory.NoTlbEntry, ColdPath);
+        if (Memory.NoTlbEntry != nullptr)
+        {
+            sljit_set_label(Memory.NoTlbEntry, ColdPath);
+        }
         m_FaultEntries.push_back({ Memory.Instruction, ColdPath });
         StoreDirty(Before);
         CallInterpreter(Opcode, PC, Cycles, Flags);
@@ -1855,11 +1985,11 @@ void CSljitRecompilerOps::Load(sljit_s32 Op, uint32_t Swizzle)
         InterpretExactTimer();
         return;
     }
-    Src(m_Opcode.base);
+    PrepareAddress();
     sljit_s32 Dst = Dest(m_Opcode.rt);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, Swizzle);
-    Op1(Op, Host(Dst), { SLJIT_MEM1(SLJIT_R0), 0 });
+    Op1(Op, Host(Dst), Memory.Address);
     if (m_Opcode.op == R4300i_LD)
     {
         Op2(SLJIT_ROTL, Host(Dst), Host(Dst), Imm(32));
@@ -1891,7 +2021,7 @@ void CSljitRecompilerOps::Store(sljit_s32 Op, uint32_t Swizzle)
         Value = Host(SLJIT_R2);
     }
     MemoryAccess Memory = EmitAddress(Access::Write, Swizzle);
-    Op1(Op, { SLJIT_MEM1(SLJIT_R0), 0 }, Value);
+    Op1(Op, Memory.Address, Value);
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 
@@ -1926,11 +2056,11 @@ void CSljitRecompilerOps::LWC1()
         InterpretExactTimer();
         return;
     }
-    Src(m_Opcode.base);
+    PrepareAddress();
     sljit_s32 Dst = FprDest(m_Opcode.ft, false);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
-    Fop1(SLJIT_MOV_F32, Host(Dst), { SLJIT_MEM1(SLJIT_R0), 0 });
+    Fop1(SLJIT_MOV_F32, Host(Dst), Memory.Address);
     FprCommit(m_Opcode.ft, false, Dst);
     AddColdAccess(Memory, Before, 0);
 }
@@ -1943,11 +2073,11 @@ void CSljitRecompilerOps::LDC1()
         InterpretExactTimer();
         return;
     }
-    Src(m_Opcode.base);
+    PrepareAddress();
     FprDest(m_Opcode.ft, true);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
-    Op1(SLJIT_MOV, Host(SLJIT_R0), { SLJIT_MEM1(SLJIT_R0), 0 });
+    Op1(SLJIT_MOV, Host(SLJIT_R0), Memory.Address);
     Op2(SLJIT_ROTL, Host(SLJIT_R0), Host(SLJIT_R0), Imm(32));
     HostToFpr(m_Opcode.ft, true, SLJIT_R0);
     AddColdAccess(Memory, Before, 0);
@@ -1968,7 +2098,7 @@ void CSljitRecompilerOps::SWC1()
         Value = Host(SLJIT_FR0);
     }
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
-    Fop1(SLJIT_MOV_F32, { SLJIT_MEM1(SLJIT_R0), 0 }, Value);
+    Fop1(SLJIT_MOV_F32, Memory.Address, Value);
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 
@@ -1983,7 +2113,7 @@ void CSljitRecompilerOps::SDC1()
     FprToHost(SLJIT_R2, m_Opcode.ft, true);
     Op2(SLJIT_ROTL, Host(SLJIT_R2), Host(SLJIT_R2), Imm(32));
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
-    Op1(SLJIT_MOV, { SLJIT_MEM1(SLJIT_R0), 0 }, Host(SLJIT_R2));
+    Op1(SLJIT_MOV, Memory.Address, Host(SLJIT_R2));
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 

@@ -241,6 +241,7 @@ private:
     {
         sljit_jump * NoTlbEntry;
         sljit_label * Instruction;
+        Operand Address;
     };
 
     struct FaultEntry
@@ -266,6 +267,8 @@ private:
     void StoreSlot(const CRegInfo & RegSet, Bank Type, size_t Slot);
     void LoadSlot(const CRegInfo & RegSet, Bank Type, size_t Slot);
     void MoveSlot(Bank Type, size_t To, size_t From);
+    void DropStackPointer();
+    void EmitStackPointer(sljit_s32 HostReg, Operand Register);
     void StoreDirty(const CRegInfo & RegSet);
     void WriteBack(CRegInfo & RegSet);
     void DropClobbered(uint32_t WrittenReg);
@@ -318,6 +321,7 @@ private:
 
     // Leaves the host address in SLJIT_R0, clobbers SLJIT_R1
     MemoryAccess EmitAddress(Access Type, uint32_t Swizzle);
+    void PrepareAddress();
     void AddColdAccess(const MemoryAccess & Memory, const CRegInfo & Before, uint32_t LoadedReg);
     bool InterpretMemory(Access Type) const;
     void Load(sljit_s32 Op, uint32_t Swizzle);

@@ -187,7 +187,7 @@ namespace
         static uint32_t R(uint32_t Funct, uint32_t Rs, uint32_t Rt, uint32_t Rd, uint32_t Sa) { return Rs << 21 | Rt << 16 | Rd << 11 | Sa << 6 | Funct; }
         static uint32_t I(uint32_t Op, uint32_t Rs, uint32_t Rt, uint32_t Value) { return Op << 26 | Rs << 21 | Rt << 16 | (Value & 0xFFFF); }
 
-        enum KIND { Shift, Three, HiLoFrom, HiLoTo, Two, Immediate, Memory, Memory1, Float, FloatMove, FloatControl, Cp0From, Cp0To, Hardware };
+        enum KIND { Shift, Three, HiLoFrom, HiLoTo, Two, Immediate, Memory, Memory1, Float, FloatMove, FloatControl, Cp0From, Cp0To, Hardware, StackAdd, StackSet };
 
         struct Definition
         {
@@ -232,6 +232,8 @@ namespace
                 Ops.push_back({ Cp0From, 0, 0 });
                 Ops.push_back({ Cp0To, 0, 0 });
                 Ops.push_back({ Hardware, 35, 0 });
+                Ops.push_back({ StackAdd, 9, 0 });
+                Ops.push_back({ StackSet, 37, 0 });
                 return Ops;
             }();
             return List;
@@ -258,6 +260,8 @@ namespace
             case FloatControl: return 17u << 26 | Op.Code << 21 | (Op.Code < 4 ? Target() : Source()) << 16 | (Op.Code == 2 && Rand(4) == 0 ? 0u : 31u) << 11;
             case Cp0From: return 16u << 26 | Target() << 16 | PlainCp0[Rand(12)] << 11;
             case Cp0To: return 16u << 26 | 4 << 21 | Source() << 16 | PlainCp0[Rand(12)] << 11;
+            case StackAdd: return I(Op.Code, 29, 29, (Rand(7) - 3) * 8);
+            case StackSet: return R(Op.Code, Rand(4) == 0 ? 29u : 28u, 0, 29, 0);
             case Hardware:
                 {
                     static const uint32_t Offsets[] = { 0x00, 0x04, 0x08, 0x14, 0x18, 0x24 };
