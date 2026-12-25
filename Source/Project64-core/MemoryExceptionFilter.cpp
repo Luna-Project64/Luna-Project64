@@ -5,7 +5,8 @@
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/N64System.h>
 #ifdef LUNA_SLJIT
-#include <Project64-core/N64System/Recompiler/sljit/FaultTable.h>
+#include <Project64-core/N64System/Recompiler/sljit/FaultRedirect.h>
+#include <algorithm>
 #endif
 #ifndef _WIN32
 #include <stdlib.h>
@@ -1372,8 +1373,8 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
 
 #ifdef LUNA_SLJIT
-    uint64_t Rip = lpEP->ContextRecord->Rip;
-    if (dwExptCode == EXCEPTION_ACCESS_VIOLATION && g_FaultTable.Redirect(Rip))
+    const uint8_t * Rip = (const uint8_t *)lpEP->ContextRecord->Rip;
+    if (dwExptCode == EXCEPTION_ACCESS_VIOLATION && g_Recompiler != nullptr && Rip >= g_Recompiler->CodeStart() && Rip < g_Recompiler->CodeEnd())
     {
         // RDRAM only faults on writes to pages protected because of recompiled code
         if (MemAddress < g_MMU->RdramSize())
@@ -1381,9 +1382,11 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
             g_Recompiler->ClearRecompCode_Phys(MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
-        g_FaultTable.HardwareFault((uintptr_t)lpEP->ContextRecord->Rip);
-        lpEP->ContextRecord->Rip = Rip;
-        return EXCEPTION_CONTINUE_EXECUTION;
+        const uint8_t * SearchEnd = std::min(Rip + CRecompMemory::MaxBlockSize, g_Recompiler->CodeEnd());
+        if (FaultRedirect::Redirect(lpEP->ContextRecord->Rip, g_Recompiler->CodeStart(), SearchEnd))
+        {
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
     }
 #endif
 

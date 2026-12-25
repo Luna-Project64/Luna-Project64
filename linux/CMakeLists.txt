@@ -369,7 +369,7 @@ option(LUNA_JIT_COMPARE "Development build that logs CPU state for comparing the
 if(LUNA_JIT STREQUAL "sljit")
     target_sources(luna PRIVATE
         ../Source/3rdParty/sljit/sljit_src/sljitLir.c
-        ../Source/Project64-core/N64System/Recompiler/sljit/FaultTable.cpp
+        ../Source/Project64-core/N64System/Recompiler/sljit/FaultRedirect.cpp
         ../Source/Project64-core/N64System/Recompiler/sljit/SljitHelpers.cpp
         ../Source/Project64-core/N64System/Recompiler/sljit/SljitRecompilerOps.cpp
         ../Source/Project64-core/N64System/Recompiler/sljit/SljitSelfTest.cpp

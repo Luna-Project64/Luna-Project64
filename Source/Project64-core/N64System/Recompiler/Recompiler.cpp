@@ -2,7 +2,7 @@
 #include <Common/SipHash.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #ifdef LUNA_SLJIT
-#include <Project64-core/N64System/Recompiler/sljit/FaultTable.h>
+#include <Project64-core/N64System/Recompiler/sljit/FaultRedirect.h>
 #include <Project64-core/N64System/Recompiler/sljit/SljitHelpers.h>
 #include <Project64-core/N64System/Recompiler/sljit/SljitSelfTest.h>
 
@@ -73,6 +73,7 @@ void CRecompiler::Run()
         SljitHelpers::ForgetRounding();
 #endif
 #if defined(LUNA_SLJIT) && defined(LUNA_JIT_COMPARE)
+        FaultRedirect::SelfTest();
         SljitSelfTest();
 #endif
         if (g_System->LookUpMode() == FuncFind_VirtualLookup)
@@ -778,9 +779,6 @@ void CRecompiler::ResetRecompCode(bool bAllocate)
 {
     WriteTrace(TraceRecompiler, TraceDebug, "Start");
     CRecompMemory::Reset();
-#ifdef LUNA_SLJIT
-    g_FaultTable.Clear();
-#endif
     CFunctionMap::Reset(bAllocate);
 
     for (CCompiledFuncList::iterator iter = m_Functions.begin(); iter != m_Functions.end(); iter++)

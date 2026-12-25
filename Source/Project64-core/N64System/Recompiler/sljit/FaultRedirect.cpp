@@ -1,81 +1,153 @@
 #include "stdafx.h"
-#include "FaultTable.h"
+#include "FaultRedirect.h"
+#include "SljitLir.h"
 
+#include <array>
 #include <string.h>
-
-CFaultTable g_FaultTable;
 
 namespace
 {
+    constexpr uint8_t Marker[] = { 0x0F, 0x0B, 0x4C, 0x55, 0x4E, 0x41, 0x0F, 0x0B };
+    constexpr uint8_t ShortJmp = 0xEB;
+    constexpr uint8_t NearJmp = 0xE9;
+    constexpr uint8_t ShortJe = 0x74;
+    constexpr uint8_t NearJe[] = { 0x0F, 0x84 };
+    constexpr uint8_t NopNearJmp[] = { 0x90, NearJmp };
+
+    // Enough for the code that EmitAddress() and StoreUnaligned() put between the branch and an access
+    constexpr ptrdiff_t MaxBranchDistance = 128;
+
+    /*
+     * Indexed by a hash of the address. Accesses that share an entry, or a count
+     * left by code that is gone, only lead to a patch after fewer faults.
+     */
+    std::array<uint8_t, 4096> g_Faults;
+
+    uint8_t & FaultCount(uint64_t Access)
+    {
+        return g_Faults[(Access * 0x9E3779B97F4A7C15ULL) >> 52];
+    }
+
+    // Reads the jump of a marker, returns its end or nullptr
+    const uint8_t * ReadJump(const uint8_t * Jump, const uint8_t * CodeEnd, const uint8_t *& Target)
+    {
+        if (CodeEnd - Jump >= 2 && Jump[0] == ShortJmp)
+        {
+            Target = Jump + 2 + (int8_t)Jump[1];
+            return Jump + 2;
+        }
+        int32_t Offset;
+        if (CodeEnd - Jump >= 5 && Jump[0] == NearJmp)
+        {
+            memcpy(&Offset, Jump + 1, sizeof(Offset));
+            Target = Jump + 5 + Offset;
+            return Jump + 5;
+        }
+        return nullptr;
+    }
+
+    bool IsMarker(const uint8_t * Code, const uint8_t * CodeEnd)
+    {
+        return CodeEnd - Code >= (ptrdiff_t)sizeof(Marker) && memcmp(Code, Marker, sizeof(Marker)) == 0;
+    }
+
+    uint8_t * FindColdPath(const uint8_t * Access, const uint8_t * CodeEnd)
+    {
+        for (const uint8_t * Code = Access; (Code = (const uint8_t *)memchr(Code, Marker[0], CodeEnd - Code)) != nullptr; Code++)
+        {
+            bool Found = false;
+            while (IsMarker(Code, CodeEnd))
+            {
+                const uint8_t * Target = nullptr;
+                const uint8_t * JumpEnd = ReadJump(Code + sizeof(Marker), CodeEnd, Target);
+                if (JumpEnd == nullptr)
+                {
+                    break;
+                }
+                Found = Found || Target == Access;
+                Code = JumpEnd;
+            }
+            if (Found)
+            {
+                return (uint8_t *)Code;
+            }
+            if (Code >= CodeEnd)
+            {
+                break;
+            }
+        }
+        return nullptr;
+    }
+
     /*
      * WARNING: this is a hack and not a feature of SLJIT. It overwrites machine
      * code that SLJIT generated, and depends on how SLJIT encodes
-     * sljit_emit_cmp(SLJIT_EQUAL) on x86-64: a JE rel32 or JE rel8 that ends at
-     * the label emitted right after it. SLJIT can change that in any version.
+     * sljit_emit_cmp(SLJIT_EQUAL) on x86-64: with a JE rel32 or JE rel8. SLJIT
+     * can change that in any version.
      *
      * SLJIT can only change the target of a jump (SLJIT_REWRITABLE_JUMP), not its
      * condition, and such a jump would make every memory access slower.
      *
      * When you update SLJIT, change the check for a missing TLB entry in
-     * EmitAddress() or add a CPU, run a LUNA_JIT_COMPARE build: SljitFaultSelfTest()
-     * stops it if the patch no longer works. Without the patch games still run
-     * correctly, but each poll of a hardware register is a page fault again.
+     * EmitAddress() or add a CPU, run a LUNA_JIT_COMPARE build: SelfTest() stops
+     * it if this no longer works. Without the patch games still run correctly,
+     * but each poll of a hardware register is a page fault again.
      *
-     * The clean replacement is to compile the block again with a direct call to
-     * the interpreter for this access.
-     *
-     * Turns the jump that ends at End into one that is always taken. Returns
-     * false and changes nothing if that is not the expected jump to Target.
+     * Makes the last jump to ColdPath before the access one that is always taken.
      */
-    bool AlwaysTakeBranch(uintptr_t End, uintptr_t Target)
+    void AlwaysTakeBranch(uint8_t * Access, const uint8_t * ColdPath, const uint8_t * CodeStart)
     {
-#if defined(__x86_64__) || defined(_M_X64)
-        constexpr uint8_t NearJe[] = { 0x0F, 0x84 };
-        constexpr uint8_t NopNearJmp[] = { 0x90, 0xE9 };
-        constexpr uint8_t ShortJe = 0x74;
-        constexpr uint8_t ShortJmp = 0xEB;
-
-        uint8_t * Near = (uint8_t *)End - 6;
-        int32_t NearOffset;
-        memcpy(&NearOffset, Near + sizeof(NearJe), sizeof(NearOffset));
-        if (memcmp(Near, NearJe, sizeof(NearJe)) == 0 && End + NearOffset == Target)
+        for (uint8_t * End = Access; Access - End < MaxBranchDistance && End - CodeStart >= 6; End--)
         {
-            memcpy(Near, NopNearJmp, sizeof(NopNearJmp));
-            return true;
-        }
+            uint8_t * Near = End - 6;
+            int32_t NearOffset;
+            memcpy(&NearOffset, Near + sizeof(NearJe), sizeof(NearOffset));
+            if (memcmp(Near, NearJe, sizeof(NearJe)) == 0 && End + NearOffset == ColdPath)
+            {
+                memcpy(Near, NopNearJmp, sizeof(NopNearJmp));
+                return;
+            }
 
-        uint8_t * Short = (uint8_t *)End - 2;
-        if (Short[0] == ShortJe && End + (int8_t)Short[1] == Target)
-        {
-            Short[0] = ShortJmp;
-            return true;
+            uint8_t * Short = End - 2;
+            if (Short[0] == ShortJe && End + (int8_t)Short[1] == ColdPath)
+            {
+                Short[0] = ShortJmp;
+                return;
+            }
         }
-#endif
-        return false;
     }
 }
 
-void CFaultTable::HardwareFault(uintptr_t Access)
+void FaultRedirect::EmitMarker(sljit_compiler * Compiler, sljit_label * Access)
 {
-    auto Found = m_ColdPaths.find(Access);
-    if (Found == m_ColdPaths.end() || Found->second.BranchEnd == 0)
+    sljit_emit_op_custom(Compiler, (void *)Marker, sizeof(Marker));
+    sljit_set_label(sljit_emit_jump(Compiler, SLJIT_JUMP), Access);
+}
+
+bool FaultRedirect::Redirect(uint64_t & Rip, const uint8_t * CodeStart, const uint8_t * CodeEnd)
+{
+    uint8_t * Access = (uint8_t *)Rip;
+    uint8_t * ColdPath = FindColdPath(Access, CodeEnd);
+    if (ColdPath == nullptr)
     {
-        return;
+        return false;
     }
-    Found->second.Faults += 1;
-    if (Found->second.Faults == FaultsBeforePatch && !AlwaysTakeBranch(Found->second.BranchEnd, Found->second.ColdPath))
+
+    uint8_t & Faults = FaultCount(Rip);
+    if (++Faults >= FaultsBeforePatch)
     {
-        WriteTrace(TraceRecompiler, TraceError, "No known jump before the access at %p, it will keep faulting", (void *)Access);
+        Faults = 0;
+        AlwaysTakeBranch(Access, ColdPath, CodeStart);
     }
+    Rip = (uint64_t)ColdPath;
+    return true;
 }
 
 #ifdef LUNA_JIT_COMPARE
 
 #include <Project64-core/ExceptionHandler.h>
-#include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
 #include <Project64-core/N64System/SystemGlobals.h>
-#include "SljitLir.h"
 
 #include <stdio.h>
 #include <unistd.h>
@@ -117,7 +189,6 @@ namespace
         sljit_emit_enter(Compiler, 0, SLJIT_ARGS1(W, P), 2, 1, 0);
         sljit_emit_op1(Compiler, SLJIT_MOV, SLJIT_R1, 0, SLJIT_IMM, 0);
         sljit_jump * Branch = sljit_emit_cmp(Compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, -1);
-        sljit_label * BranchEnd = sljit_emit_label(Compiler);
         sljit_label * Access = sljit_emit_label(Compiler);
         sljit_emit_op1(Compiler, SLJIT_MOV_S32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
         sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_IMM, Loaded);
@@ -125,8 +196,8 @@ namespace
         {
             sljit_emit_op0(Compiler, SLJIT_NOP);
         }
-        sljit_label * ColdPath = sljit_emit_label(Compiler);
-        sljit_set_label(Branch, ColdPath);
+        FaultRedirect::EmitMarker(Compiler, Access);
+        sljit_set_label(Branch, sljit_emit_label(Compiler));
         sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_IMM, Redirected);
 
         sljit_generate_code_buffer Buffer = { Code, CodeBytes, 0 };
@@ -136,27 +207,25 @@ namespace
             sljit_free_compiler(Compiler);
             return false;
         }
-        uintptr_t AccessAddress = sljit_get_label_addr(Access);
-        g_FaultTable.Add(AccessAddress, sljit_get_label_addr(ColdPath), sljit_get_label_addr(BranchEnd));
+        FaultCount(sljit_get_label_addr(Access)) = 0;
         sljit_free_compiler(Compiler);
 
         const uint8_t * Rdram = g_MMU->Rdram();
         bool Passed = true;
-        for (uint32_t i = 0; i < CFaultTable::FaultsBeforePatch; i++)
+        for (uint32_t i = 0; i < FaultRedirect::FaultsBeforePatch; i++)
         {
             Passed = Passed && RunLoad(Entry, Rdram) == Loaded;
             Passed = Passed && RunLoad(Entry, Rdram + ViCurrentRegister) == Redirected;
         }
         // RDRAM does not fault, only the patched jump leads to the cold path
         Passed = Passed && RunLoad(Entry, Rdram) == Redirected;
-        g_FaultTable.RemoveRange(AccessAddress, AccessAddress + 1);
         return Passed;
     }
 }
 
-void SljitFaultSelfTest()
+void FaultRedirect::SelfTest()
 {
-    void * Code = AllocateLowPages(CodeBytes, true);
+    void * Code = *g_RecompPos;
     sljit_compiler * Compiler = sljit_create_compiler(nullptr);
     sljit_emit_enter(Compiler, 0, SLJIT_ARGS1(W, P), 2, 2, 0);
     sljit_emit_op1(Compiler, SLJIT_MOV, SLJIT_S1, 0, SLJIT_IMM, 7000);
@@ -164,15 +233,13 @@ void SljitFaultSelfTest()
     sljit_emit_op1(Compiler, SLJIT_MOV_S32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
     sljit_emit_op2(Compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_S1, 0, SLJIT_IMM, Loaded);
     sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_R0, 0);
-    sljit_label * ColdPath = sljit_emit_label(Compiler);
+    EmitMarker(Compiler, Access);
     sljit_emit_icall(Compiler, SLJIT_CALL, SLJIT_ARGS0V(), SLJIT_IMM, SLJIT_FUNC_ADDR(ColdPathCall));
     sljit_emit_op2(Compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_S1, 0, SLJIT_IMM, Redirected);
     sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_R0, 0);
 
     sljit_generate_code_buffer Buffer = { Code, CodeBytes, 0 };
     void * Entry = sljit_generate_code(Compiler, SLJIT_GENERATE_CODE_BUFFER, &Buffer);
-    uintptr_t AccessAddress = sljit_get_label_addr(Access);
-    g_FaultTable.Add(AccessAddress, sljit_get_label_addr(ColdPath));
     sljit_free_compiler(Compiler);
 
     const uint8_t * Rdram = g_MMU->Rdram();
@@ -183,12 +250,10 @@ void SljitFaultSelfTest()
     fprintf(stderr, "sljit fault test: %s (memory %ld, hardware %ld, cold path calls %d)\n",
         Passed ? "PASS" : "FAIL", (long)Memory, (long)Hardware, g_ColdCalls);
 
-    g_FaultTable.RemoveRange(AccessAddress, AccessAddress + 1);
     bool ShortPatched = PatchTest(Code, 0);
     bool NearPatched = PatchTest(Code, 256);
     fprintf(stderr, "sljit fault patch test: %s (short jump %s, near jump %s)\n", ShortPatched && NearPatched ? "PASS" : "FAIL",
         ShortPatched ? "ok" : "not patched", NearPatched ? "ok" : "not patched");
-    FreeLowPages(Code, CodeBytes);
     if (!Passed || !ShortPatched || !NearPatched)
     {
         _exit(3);

@@ -27,9 +27,6 @@
 #include <Project64-core/RetroAchievements.h>
 #include "../../../RAInterface/RA_Interface.h"
 #include "CompareLog.h"
-#ifdef LUNA_SLJIT
-#include <Project64-core/N64System/Recompiler/sljit/FaultTable.h>
-#endif
 #endif
 
 #pragma warning(disable : 4355) // Disable 'this' : used in base member initializer list
@@ -1370,9 +1367,6 @@ void CN64System::ExecuteCPU()
         gRecomp = CompareLog::ForcedCpu() == CompareLog::Cpu::Recompiler;
         cpuType = gRecomp ? CPU_Recompiler : CPU_Interpreter;
     }
-#ifdef LUNA_SLJIT
-    SljitFaultSelfTest();
-#endif
 #endif
 
     DisplayEmulationStarted();

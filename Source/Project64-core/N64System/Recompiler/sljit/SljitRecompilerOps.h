@@ -240,18 +240,10 @@ private:
     struct MemoryAccess
     {
         sljit_jump * NoTlbEntry;
-        sljit_label * NoTlbEntryEnd;
         sljit_label * Instruction;
         sljit_label * SecondInstruction;
         Operand Address;
         Operand Shift;
-    };
-
-    struct FaultEntry
-    {
-        sljit_label * Instruction;
-        sljit_label * ColdPath;
-        sljit_label * BranchEnd;
     };
 
     static Operand Imm(sljit_sw Value) { return { SLJIT_IMM, Value }; }
@@ -363,5 +355,4 @@ private:
     std::map<const CCodeSection *, sljit_label *> m_SectionLabels;
     std::vector<sljit_jump *> m_ExitJumps;
     std::vector<std::function<void()>> m_ColdPaths;
-    std::vector<FaultEntry> m_FaultEntries;
 };
