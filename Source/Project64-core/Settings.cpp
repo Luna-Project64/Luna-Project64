@@ -243,6 +243,7 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
     AddHandler(Rdb_CRC_Recalc, new CSettingTypeRDBYesNo("CRC-Recalc", false));
     AddHandler(Rdb_UnalignedDMA, new CSettingTypeRomDatabase("Unaligned DMA", Default_UnalignedDMA));
     AddHandler(Rdb_RandomizeSIPIInterrupts, new CSettingTypeRomDatabase("Randomize SI/PI Interrupts", Default_RandomizeSIPIInterrupts));
+    AddHandler(Rdb_AccuratePIDMA, new CSettingTypeRomDatabase("Accurate PI DMA", false));
     AddHandler(Rdb_DiskSeekTiming, new CSettingTypeRomDatabase("DiskSeekTiming", Default_DiskSeekTiming));
 
     AddHandler(Game_IniKey, new CSettingTypeTempString(""));
@@ -300,6 +301,7 @@ void CSettings::AddHowToHandleSetting(const char* BaseDirectory)
     AddHandler(Game_FullSpeed, new CSettingTypeTempBool(true, "Full Speed"));
     AddHandler(Game_UnalignedDMA, new CSettingTypeGame("Unaligned DMA", Rdb_UnalignedDMA));
     AddHandler(Game_RandomizeSIPIInterrupts, new CSettingTypeGame("Randomize SI/PI Interrupts", Rdb_RandomizeSIPIInterrupts));
+    AddHandler(Game_AccuratePIDMA, new CSettingTypeGame("Accurate PI DMA", Rdb_AccuratePIDMA));
 	AddHandler(Game_RPCKey, new CSettingTypeTempString(""));
     AddHandler(Game_DiskSeekTiming, new CSettingTypeGame("DiskSeekTiming", Rdb_DiskSeekTiming));
 
