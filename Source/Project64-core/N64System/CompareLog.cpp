@@ -10,6 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <string>
 #include <unistd.h>
 
 namespace
@@ -20,6 +22,18 @@ namespace
     uint64_t g_Event = 0;
     uint64_t g_LastEvent = 0;
     uint64_t g_BreakEvent = 0;
+    uint64_t g_DumpEvent = 0;
+
+    uint64_t g_BenchmarkEvents = 0;
+    double g_BenchmarkStart = 0;
+    double g_BenchmarkCpuStart = 0;
+
+    double Seconds(clockid_t Clock)
+    {
+        timespec Now;
+        clock_gettime(Clock, &Now);
+        return Now.tv_sec + Now.tv_nsec / 1e9;
+    }
 
     uint64_t EnvNumber(const char * Name)
     {
@@ -63,6 +77,13 @@ CompareLog::Cpu CompareLog::ForcedCpu()
 
 void CompareLog::Start()
 {
+    if (g_BenchmarkEvents == 0 && (g_BenchmarkEvents = EnvNumber("LUNA_COMPARE_BENCHMARK")) != 0)
+    {
+        g_Settings->SaveBool(GameRunning_LimitFPS, false);
+        g_BenchmarkStart = Seconds(CLOCK_MONOTONIC);
+        g_BenchmarkCpuStart = Seconds(CLOCK_THREAD_CPUTIME_ID);
+    }
+
     const char * Path = getenv("LUNA_COMPARE_LOG");
     if (Path == nullptr || g_File != nullptr)
     {
@@ -76,11 +97,18 @@ void CompareLog::Start()
     }
     g_LastEvent = EnvNumber("LUNA_COMPARE_EVENTS");
     g_BreakEvent = EnvNumber("LUNA_COMPARE_BREAK");
+    g_DumpEvent = EnvNumber("LUNA_COMPARE_DUMP");
     g_Settings->SaveBool(GameRunning_LimitFPS, false);
 }
 
 void CompareLog::TimerEvent(CRegisters & Reg, int32_t NextTimer, int32_t Timer)
 {
+    if (g_BenchmarkEvents != 0 && --g_BenchmarkEvents == 0)
+    {
+        fprintf(stderr, "benchmark: %.2f s, %.2f s in the CPU thread\n",
+            Seconds(CLOCK_MONOTONIC) - g_BenchmarkStart, Seconds(CLOCK_THREAD_CPUTIME_ID) - g_BenchmarkCpuStart);
+        _exit(0);
+    }
     if (g_File == nullptr)
     {
         return;
@@ -107,6 +135,18 @@ void CompareLog::TimerEvent(CRegisters & Reg, int32_t NextTimer, int32_t Timer)
     if (g_Event % RdramInterval == 0)
     {
         fflush(g_File);
+    }
+
+    if (g_Event == g_DumpEvent)
+    {
+        if (FILE * Dump = fopen((std::string(getenv("LUNA_COMPARE_LOG")) + ".state").c_str(), "wb"))
+        {
+            fwrite(Reg.m_GPR, sizeof(Reg.m_GPR), 1, Dump);
+            fwrite(Reg.m_FPR, sizeof(Reg.m_FPR), 1, Dump);
+            fwrite(Reg.m_CP0, sizeof(uint32_t), 32, Dump);
+            fwrite(g_MMU->Rdram(), g_MMU->RdramSize(), 1, Dump);
+            fclose(Dump);
+        }
     }
 
     if (g_Event == g_LastEvent)
