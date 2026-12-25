@@ -31,5 +31,7 @@ namespace SljitHelpers
     void BreakPoint();
     void BreakPointDelaySlot();
 
+    // To be called after anything else may have changed the rounding mode of the host
+    void ForgetRounding();
     void Execute(void(*Block)());
 }

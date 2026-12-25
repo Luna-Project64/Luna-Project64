@@ -35,6 +35,14 @@ CRecompiler::~CRecompiler()
     ResetRecompCode(false);
 }
 
+static void InterpretOneOp()
+{
+    CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+#ifdef LUNA_SLJIT
+    SljitHelpers::ForgetRounding();
+#endif
+}
+
 void CRecompiler::Run()
 {
     WriteTrace(TraceRecompiler, TraceDebug, "Start");
@@ -61,6 +69,9 @@ void CRecompiler::Run()
 #endif
     __except_try()
     {
+#ifdef LUNA_SLJIT
+        SljitHelpers::ForgetRounding();
+#endif
 #if defined(LUNA_SLJIT) && defined(LUNA_JIT_COMPARE)
         SljitSelfTest();
 #endif
@@ -372,7 +383,7 @@ void CRecompiler::RecompilerMain_Lookup()
 
             while (m_MMU.TranslateVaddr(PROGRAM_COUNTER, PhysicalAddr) && PhysicalAddr >= g_System->RdramSize())
             {
-                CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+                InterpretOneOp();
                 opsExecuted += g_System->CountPerOp();
             }
 
@@ -576,7 +587,7 @@ void CRecompiler::RecompilerMain_Lookup_TLB()
 
             while (m_MMU.TranslateVaddr(PROGRAM_COUNTER, PhysicalAddr) && PhysicalAddr >= g_System->RdramSize())
             {
-                CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+                InterpretOneOp();
                 opsExecuted += g_System->CountPerOp();
             }
 
@@ -628,7 +639,7 @@ void CRecompiler::RecompilerMain_Lookup_validate()
 
             while (m_MMU.TranslateVaddr(PROGRAM_COUNTER, PhysicalAddr) && PhysicalAddr >= g_System->RdramSize())
             {
-                CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+                InterpretOneOp();
                 opsExecuted += g_System->CountPerOp();
             }
 
@@ -741,7 +752,7 @@ void CRecompiler::RecompilerMain_Lookup_validate_TLB()
 
             while (m_MMU.TranslateVaddr(PC, PhysicalAddr) && PhysicalAddr >= g_System->RdramSize())
             {
-                CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+                InterpretOneOp();
                 opsExecuted += g_System->CountPerOp();
             }
 

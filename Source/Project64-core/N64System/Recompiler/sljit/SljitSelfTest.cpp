@@ -380,6 +380,7 @@ namespace
             R4300iOp::m_TestTimer = false;
             *g_NextTimer = TimerStart;
             fesetround(State.RoundingModel);
+            SljitHelpers::ForgetRounding();
 
             std::map<uint32_t, void(*)()> Blocks;
             uint8_t * const RecompStart = *g_RecompPos;
@@ -413,6 +414,7 @@ namespace
             Output.Cycles = TimerStart - *g_NextTimer;
             Output.Finished = g_Reg->m_PROGRAM_COUNTER == CodeEnd;
             fesetround(FE_TONEAREST);
+            SljitHelpers::ForgetRounding();
             return Output;
         }
 

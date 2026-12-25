@@ -23,13 +23,27 @@ namespace
         }
     };
 
-    // Recompiled code relies on the host using the rounding mode of the N64
+    constexpr int UnknownRounding = -1;
+    int g_HostRounding = UnknownRounding;
+
+    /*
+     * Recompiled code relies on the host using the rounding mode of the N64.
+     * Reading the mode of the host for each block is slow, so it is tracked.
+     */
     void SyncRounding()
     {
-        if (fegetround() != g_Reg->m_RoundingModel)
+        if (g_HostRounding != g_Reg->m_RoundingModel)
         {
             fesetround(g_Reg->m_RoundingModel);
+            g_HostRounding = g_Reg->m_RoundingModel;
         }
+    }
+
+    // The interpreter sets the mode of the host by itself when it runs several opcodes
+    void InterpretOps(int32_t Cycles)
+    {
+        CInterpreterCPU::ExecuteOps(Cycles);
+        g_HostRounding = UnknownRounding;
     }
 
     void RunTimers()
@@ -150,7 +164,7 @@ void SljitHelpers::OverflowDelaySlot(uint32_t PC, uint32_t PendingCycles, uint32
     R4300iOp::m_JumpToLocation = TargetPC;
     R4300iOp::m_NextInstruction = SelfJump && (Flags & OverflowPermLoop) != 0 ? PERMLOOP_DELAY_DONE : JUMP;
     R4300iOp::m_TestTimer = (Flags & OverflowTestTimer) != 0;
-    CInterpreterCPU::ExecuteOps(CountPerOp);
+    InterpretOps(CountPerOp);
 }
 
 void SljitHelpers::ClearCache(uint32_t Address)
@@ -172,26 +186,31 @@ void SljitHelpers::BreakPoint()
             g_Reg->m_PROGRAM_COUNTER += 4;
             continue;
         }
-        CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+        InterpretOps(g_System->CountPerOp());
     } while (CDebugSettings::isStepping());
 
     if (R4300iOp::m_NextInstruction != NORMAL)
     {
-        CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+        InterpretOps(g_System->CountPerOp());
     }
 }
 
 void SljitHelpers::BreakPointDelaySlot()
 {
-    CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+    InterpretOps(g_System->CountPerOp());
     if (g_Debugger->ExecutionBP(g_Reg->m_PROGRAM_COUNTER))
     {
         BreakPoint();
     }
     if (R4300iOp::m_NextInstruction != NORMAL)
     {
-        CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+        InterpretOps(g_System->CountPerOp());
     }
+}
+
+void SljitHelpers::ForgetRounding()
+{
+    g_HostRounding = UnknownRounding;
 }
 
 void SljitHelpers::Execute(void(*Block)())
