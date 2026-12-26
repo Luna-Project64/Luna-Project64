@@ -3,6 +3,10 @@
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/N64System.h>
 
+#ifdef RETROACHIEVEMENTS
+#include "../../RAInterface/RA_Interface.h"
+#endif
+
 const char * SystemEventName(SystemEvent event)
 {
     switch (event)
@@ -108,9 +112,15 @@ void CSystemEvents::ExecuteEvents()
             break;
         case SysEvent_ResetCPU_SoftDone:
             m_System->Reset(true, false);
+#ifdef RETROACHIEVEMENTS
+            RA_OnReset();
+#endif
             break;
         case SysEvent_ResetCPU_Hard:
             m_System->Reset(true, true);
+#ifdef RETROACHIEVEMENTS
+            RA_OnReset();
+#endif
             break;
         case SysEvent_ExecuteInterrupt:
             g_Reg->DoIntrException(false);
