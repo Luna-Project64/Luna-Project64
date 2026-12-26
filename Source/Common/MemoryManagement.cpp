@@ -59,7 +59,7 @@ static bool TranslateToMemProtect(int OsMemProtection, MEM_PROTECTION & memProte
 
 void* AllocateAddressSpace(size_t size, void* base_address)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(LUNA_SLJIT)
     return VirtualAlloc(base_address, size, MEM_RESERVE | MEM_TOP_DOWN, PAGE_NOACCESS);
 #elif defined(DOWS)
     if (base_address)

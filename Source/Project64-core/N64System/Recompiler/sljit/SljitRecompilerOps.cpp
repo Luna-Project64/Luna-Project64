@@ -419,10 +419,9 @@ void CSljitRecompilerOps::EmitStackPointer(sljit_s32 HostReg, Operand Register)
     Op1(SLJIT_MOV_U32, Host(SLJIT_R1), Register);
     Op2(SLJIT_LSHR, Host(SLJIT_R0), Host(SLJIT_R1), Imm(12));
     Op2(SLJIT_ADD, Host(SLJIT_R0), Host(SLJIT_R0), Imm(CStateRegion::TlbMapEntries));
-    Op1(SLJIT_MOV_U32, Host(SLJIT_R0), { SLJIT_MEM2(Base, SLJIT_R0), 2 });
-    sljit_jump * Unmapped = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R0), Imm(-1));
-    Op2(SLJIT_ADD32, Host(HostReg), Host(SLJIT_R0), Host(SLJIT_R1));
-    Op1(SLJIT_MOV_U32, Host(HostReg), Host(HostReg));
+    Op1(SLJIT_MOV_P, Host(SLJIT_R0), { SLJIT_MEM2(Base, SLJIT_R0), SLJIT_POINTER_SHIFT });
+    sljit_jump * Unmapped = Compare(SLJIT_EQUAL, Host(SLJIT_R0), Imm(-1));
+    Op2(SLJIT_ADD, Host(HostReg), Host(SLJIT_R0), Host(SLJIT_R1));
     sljit_jump * Mapped = Jump(SLJIT_JUMP);
     SetHere(Unmapped);
     Op1(SLJIT_MOV, Host(HostReg), Imm((sljit_sw)(g_MMU->Rdram() + UnusedPhysicalAddress)));
@@ -1932,9 +1931,9 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     {
         Op2(SLJIT_ADD, Host(SLJIT_R1), Host(SLJIT_R1), Imm(CStateRegion::TlbMapEntries));
     }
-    Op1(SLJIT_MOV_U32, Host(SLJIT_R1), { SLJIT_MEM2(Base, SLJIT_R1), 2 });
+    Op1(SLJIT_MOV_P, Host(SLJIT_R1), { SLJIT_MEM2(Base, SLJIT_R1), SLJIT_POINTER_SHIFT });
 
-    Memory.NoTlbEntry = Compare(SLJIT_EQUAL | SLJIT_32, Host(SLJIT_R1), Imm(-1));
+    Memory.NoTlbEntry = Compare(SLJIT_EQUAL, Host(SLJIT_R1), Imm(-1));
     if (Unaligned)
     {
         // The number of bits to shift by goes to R2, the aligned address to R0
@@ -1951,9 +1950,9 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     {
         Op2(SLJIT_XOR32, Host(SLJIT_R0), Host(SLJIT_R0), Imm(Swizzle));
     }
-    // The sum of map entry and address wraps at 32 bits
-    Op2(SLJIT_ADD32, Host(SLJIT_R0), Host(SLJIT_R0), Host(SLJIT_R1));
+    // The N64 address wraps at 32 bits, the host address does not
     Op1(SLJIT_MOV_U32, Host(SLJIT_R0), Host(SLJIT_R0));
+    Op2(SLJIT_ADD, Host(SLJIT_R0), Host(SLJIT_R0), Host(SLJIT_R1));
     Memory.Address = { SLJIT_MEM1(SLJIT_R0), 0 };
     Memory.Instruction = sljit_emit_label(m_Compiler);
     return Memory;

@@ -3,6 +3,12 @@
 #include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Mips/Register.h>
 
+#ifdef LUNA_SLJIT
+using TLB_MAP_ENTRY = uintptr_t;
+#else
+using TLB_MAP_ENTRY = uint32_t;
+#endif
+
 /*
  * One allocation for the N64 state used by recompiled code:
  *
@@ -16,7 +22,7 @@ class CStateRegion
 {
 public:
     static constexpr size_t TlbMapEntries = 0x100000;
-    static constexpr size_t TlbMapBytes = TlbMapEntries * sizeof(uint32_t);
+    static constexpr size_t TlbMapBytes = TlbMapEntries * sizeof(TLB_MAP_ENTRY);
 
     CStateRegion() :
         m_Storage((uint8_t *)AllocateLowPages(TotalBytes))
@@ -45,8 +51,8 @@ public:
     uint8_t * Base() const { return m_Storage + HeadBytes; }
     int32_t & NextTimer() const { return *(int32_t *)(Base() - sizeof(CRegisters) - 4); }
     int32_t & DoSomething() const { return *(int32_t *)(Base() - sizeof(CRegisters) - 8); }
-    uint32_t * TlbReadMap() const { return (uint32_t *)Base(); }
-    uint32_t * TlbWriteMap() const { return (uint32_t *)(Base() + TlbMapBytes); }
+    TLB_MAP_ENTRY * TlbReadMap() const { return (TLB_MAP_ENTRY *)Base(); }
+    TLB_MAP_ENTRY * TlbWriteMap() const { return (TLB_MAP_ENTRY *)(Base() + TlbMapBytes); }
 
 private:
     CStateRegion(const CStateRegion &);

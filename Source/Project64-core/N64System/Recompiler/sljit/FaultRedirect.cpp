@@ -188,7 +188,7 @@ namespace
         sljit_compiler * Compiler = sljit_create_compiler(nullptr);
         sljit_emit_enter(Compiler, 0, SLJIT_ARGS1(W, P), 2, 1, 0);
         sljit_emit_op1(Compiler, SLJIT_MOV, SLJIT_R1, 0, SLJIT_IMM, 0);
-        sljit_jump * Branch = sljit_emit_cmp(Compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, -1);
+        sljit_jump * Branch = sljit_emit_cmp(Compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, -1);
         sljit_label * Access = sljit_emit_label(Compiler);
         sljit_emit_op1(Compiler, SLJIT_MOV_S32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
         sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_IMM, Loaded);

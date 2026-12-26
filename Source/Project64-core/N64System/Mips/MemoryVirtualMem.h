@@ -253,12 +253,12 @@ private:
     mutable char m_strLabelName[100];
 
     // Big look up table to quickly translate the TLB to real memory addresses
-    uint32_t * m_TLB_ReadMap;
-    uint32_t * m_TLB_WriteMap;
+    TLB_MAP_ENTRY * m_TLB_ReadMap;
+    TLB_MAP_ENTRY * m_TLB_WriteMap;
     CStateRegion & m_State;
 
-    static uint8_t * TlbHostAddress(uint32_t Map, uint32_t VAddr) { return (uint8_t *)(uintptr_t)(uint32_t)(Map + VAddr); }
-    static uint32_t TlbMapEntry(const uint8_t * Host, uint32_t VAddr) { return (uint32_t)(uintptr_t)Host - VAddr; }
+    static uint8_t * TlbHostAddress(TLB_MAP_ENTRY Map, uint32_t VAddr) { return (uint8_t *)(uintptr_t)(TLB_MAP_ENTRY)(Map + VAddr); }
+    static TLB_MAP_ENTRY TlbMapEntry(const uint8_t * Host, uint32_t VAddr) { return (TLB_MAP_ENTRY)(uintptr_t)Host - VAddr; }
 
     static uint32_t & m_MemLookupAddress;
     static MIPS_DWORD & m_MemLookupValue;
