@@ -1316,8 +1316,9 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
 
     // Convert the pointer since we are not having win32 structures in headers
     LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
-    uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+    uintptr_t MemAddress = lpEP->ExceptionRecord->ExceptionInformation[1] - (uintptr_t)g_MMU->Rdram();
 
+    // TODO: use FaultRedirect for SLJIT like DOWS does, each hardware register access is an exception here
 #ifdef _M_X64
     AMD64_CONTEXT context;
     context.Rdi = (uint64_t*)&lpEP->ContextRecord->Rdi;
@@ -1370,7 +1371,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
 
     // Convert the pointer since we are not having win32 structures in headers
     LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
-    uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+    uintptr_t MemAddress = lpEP->ExceptionRecord->ExceptionInformation[1] - (uintptr_t)g_MMU->Rdram();
 
 #ifdef LUNA_SLJIT
     const uint8_t * Rip = (const uint8_t *)lpEP->ContextRecord->Rip;
@@ -1379,7 +1380,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         // RDRAM only faults on writes to pages protected because of recompiled code
         if (MemAddress < g_MMU->RdramSize())
         {
-            g_Recompiler->ClearRecompCode_Phys(MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
+            g_Recompiler->ClearRecompCode_Phys((uint32_t)MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         const uint8_t * SearchEnd = std::min(Rip + CRecompMemory::MaxBlockSize, g_Recompiler->CodeEnd());
@@ -1404,12 +1405,12 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         context.Esp = (uint32_t*)&lpEP->ContextRecord->Rsp;
         context.Ebp = (uint32_t*)&lpEP->ContextRecord->Rbp;
 
-        filtered = FilterX86Exception(MemAddress, context);
+        filtered = MemAddress <= UINT32_MAX && FilterX86Exception((uint32_t)MemAddress, context);
     }
     else
     {
         LPEXCEPTION_POINTERS lpEP = (LPEXCEPTION_POINTERS)lpExceptionPointer;
-        uint32_t MemAddress = (char *)lpEP->ExceptionRecord->ExceptionInformation[1] - (char *)g_MMU->Rdram();
+        uintptr_t MemAddress = lpEP->ExceptionRecord->ExceptionInformation[1] - (uintptr_t)g_MMU->Rdram();
 
         AMD64_CONTEXT context;
         context.Rdi = (uint64_t*)&lpEP->ContextRecord->Rdi;

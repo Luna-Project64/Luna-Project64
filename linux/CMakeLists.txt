@@ -373,6 +373,7 @@ if(LUNA_JIT STREQUAL "sljit")
         ../Source/Project64-core/N64System/Recompiler/sljit/SljitHelpers.cpp
         ../Source/Project64-core/N64System/Recompiler/sljit/SljitRecompilerOps.cpp
         ../Source/Project64-core/N64System/Recompiler/sljit/SljitSelfTest.cpp
+        ../Source/Project64-core/N64System/Recompiler/sljit/UnwindInfo.cpp
     )
     target_compile_definitions(luna PRIVATE LUNA_SLJIT SLJIT_CONFIG_AUTO=1)
 elseif(LUNA_JIT STREQUAL "x86")

@@ -396,6 +396,9 @@
     <ClCompile Include="MemoryState.cpp">
       <Filter>Source Files\N64 System</Filter>
     </ClCompile>
+    <ClCompile Include="..\3rdParty\sljit\sljit_src\sljitLir.c">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClCompile>
     <ClCompile Include="N64System\Recompiler\sljit\FaultRedirect.cpp">
       <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClCompile>
@@ -406,6 +409,9 @@
       <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClCompile>
     <ClCompile Include="N64System\Recompiler\sljit\SljitSelfTest.cpp">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\UnwindInfo.cpp">
       <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClCompile>
   </ItemGroup>
@@ -795,6 +801,9 @@
       <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClInclude>
     <ClInclude Include="N64System\Recompiler\sljit\SljitSelfTest.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\UnwindInfo.h">
       <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClInclude>
   </ItemGroup>

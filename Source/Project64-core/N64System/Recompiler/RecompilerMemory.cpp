@@ -3,7 +3,9 @@
 #include <Project64-core/N64System/SystemGlobals.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Common/MemoryManagement.h>
-#ifndef LUNA_SLJIT
+#ifdef LUNA_SLJIT
+#include <Project64-core/N64System/Recompiler/sljit/UnwindInfo.h>
+#else
 #include <Project64-core/N64System/Recompiler/x86/HeavensGate.h>
 #endif
 
@@ -18,7 +20,10 @@ CRecompMemory::~CRecompMemory()
 {
     if (m_RecompCode)
     {
-		FreeAddressSpace(m_RecompCode,MaxCompileBufferSize + 4);
+#ifdef LUNA_SLJIT
+        UnwindInfo::Unregister(m_RecompCode, MaxCompileBufferSize);
+#endif
+		FreeAddressSpace(m_RecompCode,MaxCompileBufferSize + ReservedAfterCode);
         m_RecompCode = nullptr;
     }
     m_RecompPos = nullptr;
@@ -30,7 +35,7 @@ bool CRecompMemory::AllocateMemory()
 #ifndef LUNA_SLJIT
     HeavensGate::Initialize();
 #endif
-    uint8_t * RecompCodeBase = (uint8_t *)AllocateAddressSpace(MaxCompileBufferSize + 4);
+    uint8_t * RecompCodeBase = (uint8_t *)AllocateAddressSpace(MaxCompileBufferSize + ReservedAfterCode);
     WriteTrace(TraceRecompiler, TraceDebug, "RecompCodeBase = %X", RecompCodeBase);
     if (RecompCodeBase == nullptr)
     {
@@ -43,10 +48,20 @@ bool CRecompMemory::AllocateMemory()
     if (m_RecompCode == nullptr)
     {
         WriteTrace(TraceRecompiler, TraceError, "Failed to commit initial buffer");
-		FreeAddressSpace(RecompCodeBase,MaxCompileBufferSize + 4);
+		FreeAddressSpace(RecompCodeBase,MaxCompileBufferSize + ReservedAfterCode);
         g_Notify->DisplayError(MSG_MEM_ALLOC_ERROR);
         return false;
     }
+#ifdef LUNA_SLJIT
+    if (!UnwindInfo::Register(m_RecompCode, MaxCompileBufferSize))
+    {
+        WriteTrace(TraceRecompiler, TraceError, "Failed to register unwind information");
+        FreeAddressSpace(RecompCodeBase, MaxCompileBufferSize + ReservedAfterCode);
+        m_RecompCode = nullptr;
+        g_Notify->DisplayError(MSG_MEM_ALLOC_ERROR);
+        return false;
+    }
+#endif
     m_RecompSize = InitialCompileBufferSize;
     m_RecompPos = m_RecompCode;
     memset(m_RecompCode, 0, InitialCompileBufferSize);

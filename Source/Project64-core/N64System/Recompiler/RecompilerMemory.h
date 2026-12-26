@@ -33,6 +33,7 @@ private:
     uint8_t * m_RecompPos;
 
     enum { MaxCompileBufferSize = 0x03C00000 };
+    enum { ReservedAfterCode = 0x1000 };
     enum { InitialCompileBufferSize = 0x00500000 };
     enum { IncreaseCompileBufferSize = 0x00100000 };
 };

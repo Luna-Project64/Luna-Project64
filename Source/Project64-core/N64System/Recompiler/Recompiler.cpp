@@ -1023,7 +1023,7 @@ CCompiledFunc * CRecompiler::CompileCode()
     {
         WriteTrace(TraceRecompiler, TraceDebug, "Info->Function() = %X", Func->Function());
         std::string dumpline;
-        uint32_t start_address = (uint32_t)(Func->Function()) & ~1;
+        uintptr_t start_address = (uintptr_t)(Func->Function()) & ~(uintptr_t)1;
         for (uint8_t * ptr = (uint8_t *)start_address; ptr < CodeBlock.CompiledLocationEnd(); ptr++)
         {
             if (dumpline.empty())
@@ -1031,7 +1031,7 @@ CCompiledFunc * CRecompiler::CompileCode()
                 dumpline += stdstr_f("%X: ", ptr);
             }
             dumpline += stdstr_f(" %02X", *ptr);
-            if ((((uint32_t)ptr - start_address) + 1) % 30 == 0)
+            if ((((uintptr_t)ptr - start_address) + 1) % 30 == 0)
             {
                 WriteTrace(TraceRecompiler, TraceDebug, "%s", dumpline.c_str());
                 dumpline.clear();

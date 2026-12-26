@@ -118,7 +118,7 @@
       <CallingConvention Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">FastCall</CallingConvention>
       <EnableEnhancedInstructionSet Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">StreamingSIMDExtensions2</EnableEnhancedInstructionSet>
       <LanguageStandard Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">stdcpp17</LanguageStandard>
-      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">SLJIT_CONFIG_AUTO=1;LUNA_SLJIT;DISTORM_LIGHT;RETROACHIEVEMENTS;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">SLJIT_CONFIG_AUTO=1;SLJIT_DEBUG=0;LUNA_SLJIT;DISTORM_LIGHT;RETROACHIEVEMENTS;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">/Gw %(AdditionalOptions)</AdditionalOptions>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
       <PrecompiledHeaderFile Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" />
@@ -140,8 +140,8 @@
       <WholeProgramOptimization Condition="'$(Configuration)|$(Platform)'=='Release-Clang|x64'">true</WholeProgramOptimization>
       <LanguageStandard Condition="'$(Configuration)|$(Platform)'=='Release|x64'">stdcpp17</LanguageStandard>
       <LanguageStandard Condition="'$(Configuration)|$(Platform)'=='Release-Clang|x64'">stdcpp17</LanguageStandard>
-      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">SLJIT_CONFIG_AUTO=1;LUNA_SLJIT;DISTORM_LIGHT;RETROACHIEVEMENTS;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release-Clang|x64'">SLJIT_CONFIG_AUTO=1;LUNA_SLJIT;DISTORM_LIGHT;RETROACHIEVEMENTS;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">SLJIT_CONFIG_AUTO=1;SLJIT_DEBUG=0;LUNA_SLJIT;DISTORM_LIGHT;RETROACHIEVEMENTS;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(Configuration)|$(Platform)'=='Release-Clang|x64'">SLJIT_CONFIG_AUTO=1;SLJIT_DEBUG=0;LUNA_SLJIT;DISTORM_LIGHT;RETROACHIEVEMENTS;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release|x64'">/Gw %(AdditionalOptions)</AdditionalOptions>
       <AdditionalOptions Condition="'$(Configuration)|$(Platform)'=='Release-Clang|x64'">/Gw -fmerge-all-constants -flto=thin -fsplit-lto-unit -fwhole-program-vtables -mssse3 /clang:-O2 %(AdditionalOptions)</AdditionalOptions>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release-Clang|x64'">
@@ -159,10 +159,24 @@
     <ClCompile Include="GDBServer.cpp" />
     <ClCompile Include="MemoryState.cpp" />
     <ClCompile Include="Minidump.cpp" />
-    <ClCompile Include="N64System\Recompiler\sljit\FaultRedirect.cpp" />
-    <ClCompile Include="N64System\Recompiler\sljit\SljitHelpers.cpp" />
-    <ClCompile Include="N64System\Recompiler\sljit\SljitRecompilerOps.cpp" />
-    <ClCompile Include="N64System\Recompiler\sljit\SljitSelfTest.cpp" />
+    <ClCompile Include="..\3rdParty\sljit\sljit_src\sljitLir.c">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\FaultRedirect.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\SljitHelpers.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\SljitRecompilerOps.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\SljitSelfTest.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\UnwindInfo.cpp">
+      <ExcludedFromBuild Condition="'$(Platform)'=='Win32'">true</ExcludedFromBuild>
+    </ClCompile>
     <ClCompile Include="RetroAchievements.cpp" />
     <ClCompile Include="AppInit.cpp" />
     <ClCompile Include="InputDelayer.cpp" />
@@ -276,6 +290,7 @@
     <ClInclude Include="N64System\Recompiler\sljit\SljitRecompilerOps.h" />
     <ClInclude Include="N64System\Recompiler\sljit\SljitRegInfo.h" />
     <ClInclude Include="N64System\Recompiler\sljit\SljitSelfTest.h" />
+    <ClInclude Include="N64System\Recompiler\sljit\UnwindInfo.h" />
     <ClInclude Include="NumConv.h" />
     <ClInclude Include="Debugger.h" />
     <ClInclude Include="ExceptionHandler.h" />

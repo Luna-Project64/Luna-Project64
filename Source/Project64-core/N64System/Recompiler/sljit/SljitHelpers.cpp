@@ -8,7 +8,7 @@
 #include <Project64-core/N64System/N64System.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Project64-core/N64System/SystemGlobals.h>
-#include <fenv.h>
+#include <Common/Platform.h>
 
 namespace
 {

@@ -811,6 +811,11 @@ void CSljitRecompilerOps::SetHere(sljit_jump * Jump)
 
 // Block entry and exit
 
+void CSljitRecompilerOps::EmitEnter(sljit_compiler * Compiler)
+{
+    sljit_emit_enter(Compiler, 0, SLJIT_ARGS1V(P), ScratchCount | SLJIT_ENTER_FLOAT(FloatCount), SavedCount, LocalBytes);
+}
+
 void CSljitRecompilerOps::EnterCodeBlock()
 {
     m_Compiler = sljit_create_compiler(nullptr);
@@ -823,7 +828,7 @@ void CSljitRecompilerOps::EnterCodeBlock()
 #ifdef LUNA_JIT_COMPARE
     m_CacheRegisters = m_CacheRegisters && CompareLog::RegisterCache();
 #endif
-    sljit_emit_enter(m_Compiler, 0, SLJIT_ARGS1V(P), ScratchCount | SLJIT_ENTER_FLOAT(FloatCount), SavedCount, LocalBytes);
+    EmitEnter(m_Compiler);
 }
 
 void CSljitRecompilerOps::ExitCodeBlock()

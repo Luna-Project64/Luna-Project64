@@ -188,6 +188,7 @@ public:
     // Other functions
     void UnknownOpcode();
 
+    static void EmitEnter(sljit_compiler * Compiler);
     void EnterCodeBlock();
     void ExitCodeBlock();
     void CompileExitCode();

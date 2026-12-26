@@ -3,7 +3,7 @@
 #include <Project64-core/N64System/LowMemory.h>
 #include <Project64-core/N64System/Mips/Register.h>
 
-#ifdef LUNA_SLJIT
+#if defined(LUNA_SLJIT) || (defined(_M_X64) && !defined(DOWS))
 using TLB_MAP_ENTRY = uintptr_t;
 #else
 using TLB_MAP_ENTRY = uint32_t;
