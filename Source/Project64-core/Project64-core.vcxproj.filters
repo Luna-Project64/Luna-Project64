@@ -94,6 +94,9 @@
     <Filter Include="Header Files\N64 System\Enhancement">
       <UniqueIdentifier>{ec73ae9e-54e8-4cbe-93fb-1d98d6755619}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\N64 System\Recompiler\sljit">
+      <UniqueIdentifier>{b68bdd08-9127-47e1-b5d1-966302826e8d}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="stdafx.cpp">
@@ -392,6 +395,18 @@
     </ClCompile>
     <ClCompile Include="MemoryState.cpp">
       <Filter>Source Files\N64 System</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\FaultRedirect.cpp">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\SljitHelpers.cpp">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\SljitRecompilerOps.cpp">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClCompile>
+    <ClCompile Include="N64System\Recompiler\sljit\SljitSelfTest.cpp">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -757,6 +772,30 @@
     </ClInclude>
     <ClInclude Include="MemoryState.h">
       <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\StateRegion.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Plugins\LunaWinEscapeApi.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\FaultRedirect.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\SljitHelpers.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\SljitLir.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\SljitRecompilerOps.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\SljitRegInfo.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
+    </ClInclude>
+    <ClInclude Include="N64System\Recompiler\sljit\SljitSelfTest.h">
+      <Filter>Source Files\N64 System\Recompiler\sljit</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
