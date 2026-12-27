@@ -2769,8 +2769,8 @@ void R4300iOp::COP1_S_CMP()
         {
             g_Notify->DisplayError(stdstr_f("%s: Nan ?", __FUNCTION__).c_str());
         }
-        less = false;
-        equal = false;
+        less = true;
+        equal = true;
         unorded = true;
         if ((m_Opcode.funct & 8) != 0)
         {
@@ -3014,8 +3014,8 @@ void R4300iOp::COP1_D_CMP()
         {
             g_Notify->DisplayError(stdstr_f("%s: Nan ?", __FUNCTION__).c_str());
         }
-        less = false;
-        equal = false;
+        less = true;
+        equal = true;
         unorded = true;
         if ((m_Opcode.funct & 8) != 0)
         {
