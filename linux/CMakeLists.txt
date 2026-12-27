@@ -19,7 +19,6 @@ set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
 set(CMAKE_INSTALL_RPATH "$ORIGIN/rt")
 set(CMAKE_BUILD_RPATH "$ORIGIN/rt")
 
-find_package(OpenSSL 3.0 REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
 
@@ -52,7 +51,7 @@ find_package(PNG REQUIRED)
 
 add_compile_definitions(DOWS __WINESRC__ WINE_UNICODE_NATIVE WINE_UNIX_LIB _M_X64 _WCHAR_T_DEFINED _WCTYPE_T_DEFINED _ATL_NO_DOCHOSTUIHANDLER)
 add_compile_definitions(WINVER=0x0600 _WIN32_WINNT=0x0600 _WIN32_IE=0x0600 _RICHEDIT_VER=0x0300)
-add_compile_definitions(X86_FEATURES X86_SSE2 X86_SSSE3 X86_SSE42 HAVE_BUILTIN_CTZ HAVE_ZLIB WITH_GZFILEOP HAVE_ATTRIBUTE_ALIGNED HAVE_WZAES _LARGEFILE64_SOURCE DISTORM_LIGHT RETROACHIEVEMENTS)
+add_compile_definitions(X86_FEATURES X86_SSE2 X86_SSSE3 X86_SSE42 HAVE_BUILTIN_CTZ HAVE_ZLIB WITH_GZFILEOP HAVE_ATTRIBUTE_ALIGNED MZ_ZIP_NO_CRYPTO _LARGEFILE64_SOURCE DISTORM_LIGHT RETROACHIEVEMENTS)
 
 # TODO: enable LTO for Release when ready.
 # add_compile_options($<$<CONFIG:Release>:-flto=thin>)
@@ -145,17 +144,13 @@ add_library(luna SHARED
     ../Source/3rdParty/zlib/insert_string_roll.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_compat.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_crypt.c
-    ../Source/3rdParty/zlib/contrib/minizip/mz_crypt_openssl.c
-    #../Source/3rdParty/zlib/contrib/minizip/mz_crypt_winxp.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_os.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_os_win32.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_strm.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_strm_buf.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_strm_mem.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_strm_os_win32.c
-    ../Source/3rdParty/zlib/contrib/minizip/mz_strm_pkcrypt.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_strm_split.c
-    ../Source/3rdParty/zlib/contrib/minizip/mz_strm_wzaes.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_strm_zlib.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_zip.c
     ../Source/3rdParty/zlib/contrib/minizip/mz_zip_rw.c
@@ -424,7 +419,6 @@ target_link_libraries(Project64 PRIVATE comctl32)
 target_link_libraries(Project64 PRIVATE SDL3)
 target_link_libraries(luna PRIVATE m)
 target_link_libraries(luna PRIVATE atl)
-target_link_libraries(luna PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 target_link_libraries(luna PRIVATE PkgConfig::DBUS)
 target_link_options(luna PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/luna.sym")
 
