@@ -8823,7 +8823,6 @@ void CX86RecompilerOps::COP1_S_CMP()
     }
 
     CompileCop1Test();
-    if ((m_Opcode.funct & 7) == 0) { CX86RecompilerOps::UnknownOpcode(); }
     if ((m_Opcode.funct & 2) != 0) { cmp |= 0x4000; }
     if ((m_Opcode.funct & 4) != 0) { cmp |= 0x0100; }
 
@@ -8858,8 +8857,8 @@ void CX86RecompilerOps::COP1_S_CMP()
         if ((m_Opcode.funct & 1) != 0)
         {
             x86Reg _86RegReg2 = Map_TempReg(x86_Any8Bit, 0, false);
-            AndConstToX86Reg(x86_EAX, 0x4300);
-            CompConstToX86reg(x86_EAX, 0x4300);
+            AndConstToX86Reg(x86_EAX, 0x4500);
+            CompConstToX86reg(x86_EAX, 0x4500);
             Setz(_86RegReg2);
 
             OrX86RegToX86Reg(Reg, _86RegReg2);
@@ -8867,8 +8866,8 @@ void CX86RecompilerOps::COP1_S_CMP()
     }
     else if ((m_Opcode.funct & 1) != 0)
     {
-        AndConstToX86Reg(x86_EAX, 0x4300);
-        CompConstToX86reg(x86_EAX, 0x4300);
+        AndConstToX86Reg(x86_EAX, 0x4500);
+        CompConstToX86reg(x86_EAX, 0x4500);
         Setz(Reg);
     }
     ShiftLeftSignImmed(Reg, 23);
@@ -9197,7 +9196,6 @@ void CX86RecompilerOps::COP1_D_CMP()
     }
 
     CompileCop1Test();
-    if ((m_Opcode.funct & 7) == 0) { CX86RecompilerOps::UnknownOpcode(); }
     if ((m_Opcode.funct & 2) != 0) { cmp |= 0x4000; }
     if ((m_Opcode.funct & 4) != 0) { cmp |= 0x0100; }
 
@@ -9231,8 +9229,8 @@ void CX86RecompilerOps::COP1_D_CMP()
         if ((m_Opcode.funct & 1) != 0)
         {
             x86Reg _86RegReg2 = Map_TempReg(x86_Any8Bit, 0, false);
-            AndConstToX86Reg(x86_EAX, 0x4300);
-            CompConstToX86reg(x86_EAX, 0x4300);
+            AndConstToX86Reg(x86_EAX, 0x4500);
+            CompConstToX86reg(x86_EAX, 0x4500);
             Setz(_86RegReg2);
 
             OrX86RegToX86Reg(Reg, _86RegReg2);
@@ -9240,8 +9238,8 @@ void CX86RecompilerOps::COP1_D_CMP()
     }
     else if ((m_Opcode.funct & 1) != 0)
     {
-        AndConstToX86Reg(x86_EAX, 0x4300);
-        CompConstToX86reg(x86_EAX, 0x4300);
+        AndConstToX86Reg(x86_EAX, 0x4500);
+        CompConstToX86reg(x86_EAX, 0x4500);
         Setz(Reg);
     }
     ShiftLeftSignImmed(Reg, 23);
