@@ -1720,10 +1720,14 @@ void CDebugCommandsView::RedrawCommandsAndRegisters()
     listHead.ResizeClient(listRect.Width(), headRect.Height());
 }
 
-LRESULT CDebugCommandsView::OnSizing(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*lParam*/, BOOL& /*bHandled*/)
+LRESULT CDebugCommandsView::OnSize(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
 {
-    RedrawCommandsAndRegisters();
-    return FALSE;
+    LRESULT result = CDialogResize<CDebugCommandsView>::OnSize(uMsg, wParam, lParam, bHandled);
+    if (m_Attached && wParam != SIZE_MINIMIZED)
+    {
+        RedrawCommandsAndRegisters();
+    }
+    return result;
 }
 
 LRESULT CDebugCommandsView::OnScroll(UINT /*uMsg*/, WPARAM wParam, LPARAM /*lParam*/, BOOL& /*bHandled*/)

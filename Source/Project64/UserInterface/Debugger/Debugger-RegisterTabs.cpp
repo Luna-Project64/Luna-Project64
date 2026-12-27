@@ -803,7 +803,7 @@ void CRegisterTabs::RedrawCurrentTab()
     int nPage = GetCurSel();
     CRect pageRect = GetPageRect();
 
-    ::SetWindowPos(m_TabWindows[nPage], HWND_TOP, pageRect.left, pageRect.top, pageRect.Width(), pageRect.Height(), SWP_SHOWWINDOW);
+    ::SetWindowPos(m_TabWindows[nPage], HWND_TOP, pageRect.left, pageRect.top, pageRect.Width(), pageRect.Height(), SWP_SHOWWINDOW | SWP_NOCOPYBITS);
 }
 
 void CRegisterTabs::SetColorsEnabled(bool bColorsEnabled)
