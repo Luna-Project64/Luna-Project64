@@ -70,7 +70,7 @@ LRESULT WelcomeScreen::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 #ifndef DOWS
     const int inputPluginCount = 5;
 #else
-    const int inputPluginCount = 3;
+    const int inputPluginCount = 4;
 #endif
     for (i = 0; i < inputPluginCount; i++) {
         LvItem.iItem = i;
@@ -102,21 +102,21 @@ LRESULT WelcomeScreen::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
     LvItem.pszText = "For XInput controllers, basic GUI";
     SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
 
-#ifndef DOWS
     LvItem.iItem = 3;
-    LvItem.iSubItem = 0;
-    LvItem.pszText = "pj64-wiiu-gcn";
-    SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
-    LvItem.iSubItem = 1;
-    LvItem.pszText = "For GCN controller with Wii U/Switch adapter";
-    SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
-
-    LvItem.iItem = 4;
     LvItem.iSubItem = 0;
     LvItem.pszText = "RaphnetRaw";
     SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
     LvItem.iSubItem = 1;
     LvItem.pszText = "For OEM with RaphNet adapter";
+    SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
+
+#ifndef DOWS
+    LvItem.iItem = 4;
+    LvItem.iSubItem = 0;
+    LvItem.pszText = "pj64-wiiu-gcn";
+    SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
+    LvItem.iSubItem = 1;
+    LvItem.pszText = "For GCN controller with Wii U/Switch adapter";
     SendMessageA(hDlgItem, LVM_SETITEMA, 0, (LPARAM)&LvItem);
 #endif
 
@@ -249,10 +249,10 @@ LRESULT WelcomeScreen::OnOkCmd(WORD /*wNotifyCode*/, WORD /*wID*/, HWND /*hWndCt
         g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("LMapper")); //LMapper
         break;
     case 3:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("pj64-wiiu-gcn")); //pj64-wiiu-gcn
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("pj64raphnetraw_1player")); //RaphnetRaw
         break;
     case 4:
-        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("pj64raphnetraw_1player")); //RaphnetRaw
+        g_Settings->SaveString(Plugin_CONT_Default, "Input" PJ_DELIMITER_STR DLL_NAME("pj64-wiiu-gcn")); //pj64-wiiu-gcn
         break;
     }
     g_Settings->SaveString(Plugin_CONT_Current, g_Settings->LoadStringVal(Plugin_CONT_Default));
