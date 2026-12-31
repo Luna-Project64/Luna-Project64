@@ -1925,15 +1925,6 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
         const int32_t Offset = (int16_t)m_Opcode.offset;
         Memory.Address = { SLJIT_MEM1(HostReg(CRegInfo::Gpr, Pointer)), Unaligned ? Offset & ~3 : Offset ^ (int32_t)Swizzle };
         Memory.Shift = Imm(8 * ((Offset & 3) ^ (ShiftRight ? 3 : 0)));
-#if defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
-        // The access has to be a single host instruction, these offsets fit into any
-        if (Memory.Address.Value < -256 || Memory.Address.Value > 255)
-        {
-            Op2(SLJIT_ADD, Host(SLJIT_R0), Host(HostReg(CRegInfo::Gpr, Pointer)), Imm(Memory.Address.Value));
-            Memory.Address = { SLJIT_MEM1(SLJIT_R0), 0 };
-        }
-#endif
-        Memory.Instruction = sljit_emit_label(m_Compiler);
         return Memory;
     }
 
@@ -1967,8 +1958,23 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
     Op1(SLJIT_MOV_U32, Host(SLJIT_R0), Host(SLJIT_R0));
     Op2(SLJIT_ADD, Host(SLJIT_R0), Host(SLJIT_R0), Host(SLJIT_R1));
     Memory.Address = { SLJIT_MEM1(SLJIT_R0), 0 };
-    Memory.Instruction = sljit_emit_label(m_Compiler);
     return Memory;
+}
+
+void CSljitRecompilerOps::AccessMemory(MemoryAccess & Memory, sljit_s32 Op, Operand Dst, Operand Source)
+{
+    sljit_label * Label = FaultRedirect::EmitAccess(m_Compiler, [&]()
+    {
+        if (Op == SLJIT_MOV_F32)
+        {
+            Fop1(Op, Dst, Source);
+        }
+        else
+        {
+            Op1(Op, Dst, Source);
+        }
+    });
+    (Memory.Instruction == nullptr ? Memory.Instruction : Memory.SecondInstruction) = Label;
 }
 
 /*
@@ -2022,7 +2028,7 @@ void CSljitRecompilerOps::Load(sljit_s32 Op, uint32_t Swizzle)
     sljit_s32 Dst = Dest(m_Opcode.rt);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, Swizzle);
-    Op1(Op, Host(Dst), Memory.Address);
+    AccessMemory(Memory, Op, Host(Dst), Memory.Address);
     if (m_Opcode.op == R4300i_LD)
     {
         Op2(SLJIT_ROTL, Host(Dst), Host(Dst), Imm(32));
@@ -2049,12 +2055,12 @@ void CSljitRecompilerOps::Store(sljit_s32 Op, uint32_t Swizzle)
     }
     else if (!m_CacheRegisters || m_Opcode.rt == 0)
     {
-        // The access has to be a single host instruction
+        // The value has to be in a register, otherwise SLJIT loads it as a part of the access
         Op1(SLJIT_MOV, Host(SLJIT_R2), Value);
         Value = Host(SLJIT_R2);
     }
     MemoryAccess Memory = EmitAddress(Access::Write, Swizzle);
-    Op1(Op, Memory.Address, Value);
+    AccessMemory(Memory, Op, Memory.Address, Value);
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 
@@ -2082,7 +2088,7 @@ void CSljitRecompilerOps::LoadUnaligned(bool Left)
     const sljit_s32 Dst = Dest(m_Opcode.rt);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
-    Op1(SLJIT_MOV32, Host(SLJIT_R0), Memory.Address);
+    AccessMemory(Memory, SLJIT_MOV32, Host(SLJIT_R0), Memory.Address);
 
     const sljit_s32 Shift = Left ? SLJIT_SHL32 : SLJIT_LSHR32;
     Op2(Shift, Host(SLJIT_R0), Host(SLJIT_R0), Memory.Shift);
@@ -2106,7 +2112,7 @@ void CSljitRecompilerOps::StoreUnaligned(bool Left)
     }
     const Operand Value = Src(m_Opcode.rt);
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
-    Op1(SLJIT_MOV32, Host(SLJIT_R1), Memory.Address);
+    AccessMemory(Memory, SLJIT_MOV32, Host(SLJIT_R1), Memory.Address);
 
     const sljit_s32 Shift = Left ? SLJIT_LSHR32 : SLJIT_SHL32;
     Op2(Shift, Host(SLJIT_R3), Imm(-1), Memory.Shift);
@@ -2114,8 +2120,7 @@ void CSljitRecompilerOps::StoreUnaligned(bool Left)
     Op2(SLJIT_AND32, Host(SLJIT_R1), Host(SLJIT_R1), Host(SLJIT_R3));
     Op2(Shift, Host(SLJIT_R3), Value, Memory.Shift);
     Op2(SLJIT_OR32, Host(SLJIT_R1), Host(SLJIT_R1), Host(SLJIT_R3));
-    Memory.SecondInstruction = sljit_emit_label(m_Compiler);
-    Op1(SLJIT_MOV32, Memory.Address, Host(SLJIT_R1));
+    AccessMemory(Memory, SLJIT_MOV32, Memory.Address, Host(SLJIT_R1));
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 
@@ -2142,7 +2147,7 @@ void CSljitRecompilerOps::LWC1()
     sljit_s32 Dst = FprDest(m_Opcode.ft, false);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
-    Fop1(SLJIT_MOV_F32, Host(Dst), Memory.Address);
+    AccessMemory(Memory, SLJIT_MOV_F32, Host(Dst), Memory.Address);
     FprCommit(m_Opcode.ft, false, Dst);
     AddColdAccess(Memory, Before, 0);
 }
@@ -2159,7 +2164,7 @@ void CSljitRecompilerOps::LDC1()
     FprDest(m_Opcode.ft, true);
     const CRegInfo Before = m_RegWorkingSet;
     MemoryAccess Memory = EmitAddress(Access::Read, 0);
-    Op1(SLJIT_MOV, Host(SLJIT_R0), Memory.Address);
+    AccessMemory(Memory, SLJIT_MOV, Host(SLJIT_R0), Memory.Address);
     Op2(SLJIT_ROTL, Host(SLJIT_R0), Host(SLJIT_R0), Imm(32));
     HostToFpr(m_Opcode.ft, true, SLJIT_R0);
     AddColdAccess(Memory, Before, 0);
@@ -2180,7 +2185,7 @@ void CSljitRecompilerOps::SWC1()
         Value = Host(SLJIT_FR0);
     }
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
-    Fop1(SLJIT_MOV_F32, Memory.Address, Value);
+    AccessMemory(Memory, SLJIT_MOV_F32, Memory.Address, Value);
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 
@@ -2195,7 +2200,7 @@ void CSljitRecompilerOps::SDC1()
     FprToHost(SLJIT_R2, m_Opcode.ft, true);
     Op2(SLJIT_ROTL, Host(SLJIT_R2), Host(SLJIT_R2), Imm(32));
     MemoryAccess Memory = EmitAddress(Access::Write, 0);
-    Op1(SLJIT_MOV, Memory.Address, Host(SLJIT_R2));
+    AccessMemory(Memory, SLJIT_MOV, Memory.Address, Host(SLJIT_R2));
     AddColdAccess(Memory, m_RegWorkingSet, 0);
 }
 

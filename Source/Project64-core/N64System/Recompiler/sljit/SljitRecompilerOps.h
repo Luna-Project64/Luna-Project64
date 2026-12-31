@@ -318,6 +318,7 @@ private:
 
     // Leaves the host address in SLJIT_R0, clobbers SLJIT_R1
     MemoryAccess EmitAddress(Access Type, uint32_t Swizzle);
+    void AccessMemory(MemoryAccess & Memory, sljit_s32 Op, Operand Dst, Operand Source);
     void PrepareAddress();
     void LoadUnaligned(bool Left);
     void StoreUnaligned(bool Left);

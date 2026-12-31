@@ -14,6 +14,9 @@ namespace
 #ifdef FAULT_REDIRECT_ARM64
     // udf #0x554C, udf #0x414E
     constexpr uint8_t Marker[] = { 0x4C, 0x55, 0x00, 0x00, 0x4E, 0x41, 0x00, 0x00 };
+
+    // The label of an access is after its last instruction, the one that faults
+    constexpr ptrdiff_t LabelOffset = 4;
 #else
     constexpr uint8_t Marker[] = { 0x0F, 0x0B, 0x4C, 0x55, 0x4E, 0x41, 0x0F, 0x0B };
     constexpr uint8_t ShortJmp = 0xEB;
@@ -21,6 +24,9 @@ namespace
     constexpr uint8_t ShortJe = 0x74;
     constexpr uint8_t NearJe[] = { 0x0F, 0x84 };
     constexpr uint8_t NopNearJmp[] = { 0x90, NearJmp };
+
+    // An access is a single instruction of any length, its label is before it
+    constexpr ptrdiff_t LabelOffset = 0;
 #endif
 
     // Enough for the code that EmitAddress() and StoreUnaligned() put between the branch and an access
@@ -98,7 +104,7 @@ namespace
                 {
                     break;
                 }
-                Found = Found || Target == Access;
+                Found = Found || Target == Access + LabelOffset;
                 Code = JumpEnd;
             }
             if (Found)
@@ -165,6 +171,18 @@ namespace
         }
 #endif
     }
+}
+
+sljit_label * FaultRedirect::EmitAccess(sljit_compiler * Compiler, const std::function<void()> & Emit)
+{
+    if (LabelOffset != 0)
+    {
+        Emit();
+        return sljit_emit_label(Compiler);
+    }
+    sljit_label * Label = sljit_emit_label(Compiler);
+    Emit();
+    return Label;
 }
 
 void FaultRedirect::EmitMarker(sljit_compiler * Compiler, sljit_label * Access)
@@ -239,6 +257,73 @@ namespace
         return Result;
     }
 
+    sljit_label * EmitTestLoad(sljit_compiler * Compiler)
+    {
+        return FaultRedirect::EmitAccess(Compiler, [=]()
+        {
+            sljit_emit_op1(Compiler, SLJIT_MOV_S32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
+        });
+    }
+
+    // Stack accesses have the offset in the access, SLJIT splits large ones on ARM64
+    bool OffsetTest(void * Code, bool Store, bool Float, sljit_sw Offset)
+    {
+        sljit_compiler * Compiler = sljit_create_compiler(nullptr);
+        sljit_emit_enter(Compiler, 0, SLJIT_ARGS1(W, P), 2 | SLJIT_ENTER_FLOAT(1), 1, 0);
+        sljit_emit_op1(Compiler, SLJIT_MOV, SLJIT_R0, 0, SLJIT_IMM, 0);
+        sljit_emit_fset32(Compiler, SLJIT_FR0, 0.0f);
+        sljit_label * Access = FaultRedirect::EmitAccess(Compiler, [=]()
+        {
+            const sljit_s32 Reg = Float ? SLJIT_FR0 : SLJIT_R0;
+            const sljit_s32 Dst = Store ? SLJIT_MEM1(SLJIT_S0) : Reg;
+            const sljit_s32 Src = Store ? Reg : SLJIT_MEM1(SLJIT_S0);
+            if (Float)
+            {
+                sljit_emit_fop1(Compiler, SLJIT_MOV_F32, Dst, Store ? Offset : 0, Src, Store ? 0 : Offset);
+            }
+            else
+            {
+                sljit_emit_op1(Compiler, SLJIT_MOV32, Dst, Store ? Offset : 0, Src, Store ? 0 : Offset);
+            }
+        });
+        sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_IMM, Loaded);
+        FaultRedirect::EmitMarker(Compiler, Access);
+        sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_IMM, Redirected);
+
+        sljit_generate_code_buffer Buffer = { Code, CodeBytes, 0 };
+        void * Entry = sljit_generate_code(Compiler, SLJIT_GENERATE_CODE_BUFFER, &Buffer);
+        sljit_free_compiler(Compiler);
+        if (Entry == nullptr)
+        {
+            return false;
+        }
+
+        uint8_t * Rdram = g_MMU->Rdram();
+        uint32_t Saved;
+        memcpy(&Saved, Rdram, sizeof(Saved));
+        const bool Passed = RunLoad(Entry, Rdram - Offset) == Loaded && RunLoad(Entry, Rdram + ViCurrentRegister - Offset) == Redirected;
+        memcpy(Rdram, &Saved, sizeof(Saved));
+        return Passed;
+    }
+
+    bool OffsetTests(void * Code)
+    {
+        bool Passed = true;
+        for (sljit_sw Offset : { 0, 0xFC, 0x100, 0x3FFC, 0x7008, -0x100, -0x104, -0x7008 })
+        {
+            for (int Kind = 0; Kind < 4; Kind++)
+            {
+                const bool Store = (Kind & 1) != 0, Float = (Kind & 2) != 0;
+                if (!OffsetTest(Code, Store, Float, Offset))
+                {
+                    fprintf(stderr, "sljit fault offset test: %s %s with offset %ld failed\n", Float ? "float" : "integer", Store ? "store" : "load", (long)Offset);
+                    Passed = false;
+                }
+            }
+        }
+        return Passed;
+    }
+
     // Padding moves the cold path away, SLJIT uses a longer jump to reach it
     bool PatchTest(void * Code, int Padding)
     {
@@ -246,8 +331,7 @@ namespace
         sljit_emit_enter(Compiler, 0, SLJIT_ARGS1(W, P), 2, 1, 0);
         sljit_emit_op1(Compiler, SLJIT_MOV, SLJIT_R1, 0, SLJIT_IMM, 0);
         sljit_jump * Branch = sljit_emit_cmp(Compiler, SLJIT_EQUAL, SLJIT_R1, 0, SLJIT_IMM, -1);
-        sljit_label * Access = sljit_emit_label(Compiler);
-        sljit_emit_op1(Compiler, SLJIT_MOV_S32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
+        sljit_label * Access = EmitTestLoad(Compiler);
         sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_IMM, Loaded);
         for (int i = 0; i < Padding; i++)
         {
@@ -264,7 +348,7 @@ namespace
             sljit_free_compiler(Compiler);
             return false;
         }
-        FaultCount(sljit_get_label_addr(Access)) = 0;
+        FaultCount(sljit_get_label_addr(Access) - LabelOffset) = 0;
         sljit_free_compiler(Compiler);
 
         const uint8_t * Rdram = g_MMU->Rdram();
@@ -286,8 +370,7 @@ void FaultRedirect::SelfTest()
     sljit_compiler * Compiler = sljit_create_compiler(nullptr);
     sljit_emit_enter(Compiler, 0, SLJIT_ARGS1(W, P), 2, 2, 0);
     sljit_emit_op1(Compiler, SLJIT_MOV, SLJIT_S1, 0, SLJIT_IMM, 7000);
-    sljit_label * Access = sljit_emit_label(Compiler);
-    sljit_emit_op1(Compiler, SLJIT_MOV_S32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
+    sljit_label * Access = EmitTestLoad(Compiler);
     sljit_emit_op2(Compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_S1, 0, SLJIT_IMM, Loaded);
     sljit_emit_return(Compiler, SLJIT_MOV, SLJIT_R0, 0);
     EmitMarker(Compiler, Access);
@@ -311,7 +394,9 @@ void FaultRedirect::SelfTest()
     bool NearPatched = PatchTest(Code, 256);
     fprintf(stderr, "sljit fault patch test: %s (short jump %s, near jump %s)\n", ShortPatched && NearPatched ? "PASS" : "FAIL",
         ShortPatched ? "ok" : "not patched", NearPatched ? "ok" : "not patched");
-    if (!Passed || !ShortPatched || !NearPatched)
+    bool OffsetsPassed = OffsetTests(Code);
+    fprintf(stderr, "sljit fault offset test: %s\n", OffsetsPassed ? "PASS" : "FAIL");
+    if (!Passed || !ShortPatched || !NearPatched || !OffsetsPassed)
     {
         _exit(3);
     }
