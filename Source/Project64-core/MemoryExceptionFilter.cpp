@@ -16,86 +16,20 @@
 #include <Project64-core/N64System/Recompiler/Arm/ArmOpCode.h>
 #endif
 
-#if defined(__i386__) || defined(_M_IX86) || (defined(DOWS) && !defined(_M_ARM64))
-
-static bool handleSSE(uint32_t memAddress, const uint8_t* typePos)
+#if !defined(_M_ARM64)
+static bool UnprotectForRetry(uint32_t MemAddress)
 {
-    size_t amount = 0;
-
-    uint8_t prefix = 0;
-    if (*typePos == 0x66 || *typePos == 0xF2 || *typePos == 0xF3)
+    if (g_Recompiler == nullptr || MemAddress >= g_MMU->RdramSize())
     {
-        prefix = *typePos++;
-    }
-
-    if (0xf != *typePos++)
         return false;
-
-    if (0x11 == *typePos)
-    {
-        if (0xf3 == prefix)
-        {
-            // MOVSS
-            amount = 4;
-        }
-        else if (0xf2 == prefix)
-        {
-            // MOVSD
-            amount = 8;
-        }
-        else
-        {
-            // MOVUPS or MOVUPD
-            amount = 16;
-        }
     }
 
-    if (0x13 == *typePos)
-    {
-        // MOVLPS
-        amount = 8;
-    }
-
-    if (0x17 == *(typePos + 1))
-    {
-        // MOVHPS
-        amount = 8;
-    }
-
-    if (0x29 == *(typePos + 1))
-    {
-        // MOVAPS
-        amount = 16;
-    }
-
-    if (0x2b == *(typePos + 1))
-    {
-        // MOVNTPS or MOVNTPD
-        amount = 16;
-    }
-
-    if (0x7f == *(typePos + 1))
-    {
-        // MOVDQA or MOVDQU
-        amount = 16;
-    }
-
-    if (0xe7 == *(typePos + 1))
-    {
-        // MOVNTDQ
-        amount = 16;
-    }
-
-    if (!amount)
-        return false;
-
-    for (uint32_t count = (memAddress & ~(uint32_t)(HostPageSize - 1)); count < (memAddress + amount); count += HostPageSize)
-    {
-        g_Recompiler->ClearRecompCode_Phys(count, HostPageSize, CRecompiler::Remove_ProtectedMem);
-    }
-
+    g_Recompiler->ClearRecompCode_Phys(MemAddress & ~(uint32_t)(HostPageSize - 1), HostPageSize, CRecompiler::Remove_ProtectedMem);
     return true;
 }
+#endif
+
+#if defined(__i386__) || defined(_M_IX86) || (defined(DOWS) && !defined(_M_ARM64))
 
 bool CMipsMemoryVM::FilterX86Exception(uint32_t MemAddress, X86_CONTEXT & context)
 {
@@ -119,62 +53,15 @@ bool CMipsMemoryVM::FilterX86Exception(uint32_t MemAddress, X86_CONTEXT & contex
         return false;
     }
 
-    uint8_t * TypePos = (uint8_t *)*(context.Eip);
-    WriteTrace(TraceExceptionHandler, TraceVerbose, "TypePos[0] = %02X TypePos[1] = %02X", TypePos[0], TypePos[2]);
-
-    Reg = nullptr;
-    if (*TypePos == 0xF3 && (*(TypePos + 1) == 0xA4 || *(TypePos + 1) == 0xA5))
-    {
-        uint32_t Start = (*context.Edi - (uint32_t)g_MMU->m_RDRAM);
-        uint32_t End = Start + *context.Ecx;
-        if ((int32_t)Start < 0)
-        {
-            if (HaveDebugger())
-            {
-                g_Notify->BreakPoint(__FILE__, __LINE__);
-            }
-            return false;
-        }
-#ifdef CFB_READ
-        uint32_t count, OldProtect;
-        if (Start >= CFBStart && End < CFBEnd)
-        {
-            for (count = Start; count < End; count += 0x1000)
-            {
-                VirtualProtect(m_RDRAM + count, 4, PAGE_READONLY, &OldProtect);
-                if (FrameBufferRead)
-                {
-                    FrameBufferRead(count & ~0xFFF);
-                }
-            }
-            return EXCEPTION_CONTINUE_EXECUTION;
-        }
-#endif
-        if (End < g_MMU->RdramSize() && g_Recompiler)
-        {
-            for (uint32_t count = (Start & ~(uint32_t)(HostPageSize - 1)); count < End; count += HostPageSize)
-            {
-                g_Recompiler->ClearRecompCode_Phys(count, HostPageSize, CRecompiler::Remove_ProtectedMem);
-            }
-            return true;
-        }
-        if (Start >= 0x04000000 && End < 0x04002000 && g_Recompiler)
-        {
-            g_Recompiler->ClearRecompCode_Phys(Start & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
-            return true;
-        }
-        if (HaveDebugger())
-        {
-            g_Notify->BreakPoint(__FILE__, __LINE__);
-        }
-        return false;
-    }
-
-    if (handleSSE(MemAddress, TypePos))
+    if (UnprotectForRetry(MemAddress))
     {
         return true;
     }
 
+    uint8_t * TypePos = (uint8_t *)*(context.Eip);
+    WriteTrace(TraceExceptionHandler, TraceVerbose, "TypePos[0] = %02X TypePos[1] = %02X", TypePos[0], TypePos[2]);
+
+    Reg = nullptr;
     uint8_t * ReadPos;
     if (*TypePos == 0x0F && *(TypePos + 1) == 0xB6)
     {
@@ -460,45 +347,6 @@ bool CMipsMemoryVM::FilterX86Exception(uint32_t MemAddress, X86_CONTEXT & contex
 #include <3rdParty/distorm/distorm.h>
 #include <3rdParty/distorm/mnemonics.h>
 
-static size_t VectorStoreSize(const _DInst& inst)
-{
-    switch (inst.opcode)
-    {
-    case I_MOVAPS: case I_MOVAPD: case I_MOVUPS: case I_MOVUPD:
-    case I_MOVDQA: case I_MOVDQU: case I_MOVNTDQ: case I_MOVNTPS: case I_MOVNTPD:
-    case I_MOVSS: case I_MOVSD: case I_MOVLPS: case I_MOVLPD: case I_MOVHPS: case I_MOVHPD:
-    case I_MOVQ: case I_MOVD: case I_MOVNTQ: case I_MOVNTI:
-    case I_VMOVAPS: case I_VMOVAPD: case I_VMOVUPS: case I_VMOVUPD:
-    case I_VMOVDQA: case I_VMOVDQU: case I_VMOVNTDQ: case I_VMOVNTPS: case I_VMOVNTPD:
-    case I_VMOVSS: case I_VMOVSD: case I_VMOVLPS: case I_VMOVLPD: case I_VMOVHPS: case I_VMOVHPD:
-    case I_VMOVQ: case I_VMOVD:
-    case I_VMASKMOVPS: case I_VMASKMOVPD: case I_VMASKMOVDQU: case I_MASKMOVDQU: case I_MASKMOVQ:
-    case I_PEXTRB: case I_PEXTRW: case I_PEXTRD: case I_PEXTRQ:
-    case I_VPEXTRB: case I_VPEXTRW: case I_VPEXTRD: case I_VPEXTRQ:
-    case I_EXTRACTPS: case I_VEXTRACTPS: case I_VEXTRACTF128:
-    case I_STMXCSR: case I_VSTMXCSR:
-        break;
-    default:
-        return 0;
-    }
-
-    if (inst.opcode == I_MASKMOVDQU || inst.opcode == I_VMASKMOVDQU)
-    {
-        return 16;
-    }
-    if (inst.opcode == I_MASKMOVQ)
-    {
-        return 8;
-    }
-
-    const _Operand& dst = inst.ops[0];
-    if (dst.type != O_SMEM && dst.type != O_MEM && dst.type != O_DISP)
-    {
-        return 0;
-    }
-    return dst.size ? dst.size / 8 : 32;
-}
-
 bool CMipsMemoryVM::LocateAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t *& slot, unsigned & bits, unsigned & shift)
 {
     uint64_t * gpr[16] = {
@@ -611,6 +459,31 @@ bool CMipsMemoryVM::WriteAMD64Register(const AMD64_CONTEXT & context, uint8_t in
     return true;
 }
 
+// memcpy is inlined as 'rep movsb', a big DMA would fault on each protected page otherwise
+static bool UnprotectRepRange(uint64_t MemAddress, const _DInst & inst, uint64_t Rdi, uint64_t count)
+{
+    if (g_Recompiler == nullptr || (I_MOVS != inst.opcode && I_STOS != inst.opcode) || (inst.flags & (FLAG_REP | FLAG_REPNZ)) == 0)
+    {
+        return false;
+    }
+
+    const uint64_t rdramSize = g_MMU->RdramSize();
+    const uint64_t start = Rdi - (uint64_t)g_MMU->Rdram();
+    if (start >= rdramSize || count > rdramSize)
+    {
+        return false;
+    }
+
+    const uint64_t end = start + count * (inst.ops[0].size / 8);
+    if (end > rdramSize || MemAddress < start || MemAddress >= end)
+    {
+        return false;
+    }
+
+    g_Recompiler->ClearRecompCode_Phys((uint32_t)start, (int)(end - start), CRecompiler::Remove_ProtectedMem);
+    return true;
+}
+
 bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& context)
 {
     WriteTrace(TraceExceptionHandler, TraceVerbose, "MemAddress: %X", MemAddress);
@@ -641,22 +514,18 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
     unsigned int decodedCount = 0;
 
     _DecodeResult err = distorm_decompose(&ci, &inst, 1, &decodedCount);
+    if (1 == decodedCount && UnprotectRepRange(MemAddress, inst, *context.Rdi, *context.Rcx))
+    {
+        return true;
+    }
+    if (UnprotectForRetry((uint32_t)MemAddress))
+    {
+        return true;
+    }
     if (1 != decodedCount)
     {
         if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
         return false;
-    }
-
-    // Only protected memory can be written after a retry, a hardware register would fault forever
-    const bool backedByMemory = MemAddress < g_MMU->RdramSize() || (MemAddress >= 0x04000000 && MemAddress < 0x04002000);
-    size_t storeSize = VectorStoreSize(inst);
-    if (storeSize != 0 && backedByMemory)
-    {
-        for (uint64_t page = (MemAddress & ~(uint64_t)(HostPageSize - 1)); page < MemAddress + storeSize; page += HostPageSize)
-        {
-            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, HostPageSize, CRecompiler::Remove_ProtectedMem);
-        }
-        return true;
     }
 
     // mov [mem], reg / mov [mem], imm / movss [mem], xmm
@@ -681,20 +550,6 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         {
             if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
             return false;
-        }
-
-        uint64_t storeSize = inst.ops[0].size / 8;
-        if (g_Recompiler)
-        {
-            for (uint64_t page = (MemAddress & ~(uint64_t)(HostPageSize - 1)); page < MemAddress + storeSize; page += HostPageSize)
-            {
-                // TODO: maybe drop
-                if (page >= g_MMU->RdramSize())
-                {
-                    break;
-                }
-                g_Recompiler->ClearRecompCode_Phys((uint32_t)page, HostPageSize, CRecompiler::Remove_ProtectedMem);
-            }
         }
 
         bool stored;
@@ -724,28 +579,6 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         }
 
         *context.Rip = *context.Rip + inst.size;
-        return true;
-    }
-
-    // [rep] movs / stos, remediate by undropping page
-    if ((I_MOVS == inst.opcode || I_STOS == inst.opcode) && inst.opsNo >= 1 &&
-        inst.ops[0].type == O_SMEM && inst.ops[0].index == R_RDI)
-    {
-        uint64_t elementSize = inst.ops[0].size / 8;
-        uint64_t count = (inst.flags & (FLAG_REP | FLAG_REPNZ)) ? *context.Rcx : 1;
-        uint64_t start = *context.Rdi - (uint64_t)g_MMU->m_RDRAM;
-        uint64_t rdramSize = g_MMU->RdramSize();
-
-        if (g_Recompiler == nullptr || elementSize == 0 || count > rdramSize || start >= rdramSize || start + count * elementSize > rdramSize)
-        {
-            if (HaveDebugger()) { g_Notify->BreakPoint(__FILE__, __LINE__); }
-            return false;
-        }
-
-        for (uint64_t page = (start & ~(uint64_t)(HostPageSize - 1)); page < start + count * elementSize; page += HostPageSize)
-        {
-            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, HostPageSize, CRecompiler::Remove_ProtectedMem);
-        }
         return true;
     }
 
@@ -897,6 +730,11 @@ bool CMipsMemoryVM::FilterArmException(uint32_t MemAddress, mcontext_t & context
         DumpArmExceptionInfo(MemAddress, context);
         g_Notify->BreakPoint(__FILE__, __LINE__);
         return false;
+    }
+
+    if (UnprotectForRetry(MemAddress))
+    {
+        return true;
     }
 
     uint32_t * ArmRegisters[16] =

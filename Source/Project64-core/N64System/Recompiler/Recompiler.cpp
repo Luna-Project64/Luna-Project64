@@ -127,6 +127,11 @@ void CRecompiler::Run()
     WriteTrace(TraceRecompiler, TraceDebug, "Done");
 }
 
+static bool InSpMemory(uint32_t PAddr)
+{
+    return PAddr >= 0x04000000 && PAddr < 0x04002000;
+}
+
 void CRecompiler::RecompilerMain_VirtualTable()
 {
     bool & Done = m_EndEmulation;
@@ -156,6 +161,25 @@ void CRecompiler::RecompilerMain_VirtualTable()
                 continue;
             }
         }
+
+        uint32_t PhysicalAddr;
+        if (m_MMU.TranslateVaddr(PC, PhysicalAddr) && InSpMemory(PhysicalAddr))
+        {
+            uint32_t opsExecuted = 0;
+            while (m_MMU.TranslateVaddr(PC, PhysicalAddr) && InSpMemory(PhysicalAddr))
+            {
+                InterpretOneOp();
+                opsExecuted += g_System->CountPerOp();
+            }
+
+            if (g_SyncSystem)
+            {
+                g_System->UpdateSyncCPU(g_SyncSystem, opsExecuted);
+                g_System->SyncCPU(g_SyncSystem);
+            }
+            continue;
+        }
+
         CCompiledFunc * info = CompileCode();
         if (info == nullptr || m_EndEmulation)
         {
@@ -1065,7 +1089,6 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
     }
 
     const bool InRdram = Address < g_System->RdramSize();
-    const bool InSpMemory = Address >= 0x04000000 && Address < 0x04002000;
     uint32_t End = Address + length;
     if (InRdram && g_System->bSMM_Protect())
     {
@@ -1102,7 +1125,7 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
         }
     }
 
-    if (g_System->bSMM_Protect() && (InRdram || InSpMemory))
+    if (g_System->bSMM_Protect() && InRdram)
     {
         m_MMU.UnProtectMemory(Address + 0x80000000, End + 0x80000000 - 1);
     }
