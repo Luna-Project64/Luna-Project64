@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/MemoryManagement.h>
 #include <Common/SipHash.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #ifdef LUNA_SLJIT
@@ -1047,18 +1048,37 @@ CCompiledFunc * CRecompiler::CompileCode()
 
 void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REASON Reason)
 {
+    if (length <= 0)
+    {
+        return;
+    }
+
+    const bool UnProtect = g_System->bSMM_Protect() && Address < g_System->RdramSize();
+    if (UnProtect)
+    {
+        const uint32_t End = (Address + length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
+        Address &= ~(uint32_t)(HostPageSize - 1);
+        length = End - Address;
+    }
+
     if (g_System->LookUpMode() == FuncFind_VirtualLookup)
     {
-        ClearRecompCode_Virt(Address + 0x80000000, length, Reason);
-        ClearRecompCode_Virt(Address + 0xA0000000, length, Reason);
-
-        if (g_System->bUseTlb())
+        const uint32_t End = Address + length;
+        for (uint32_t Start = Address, Next; Start < End; Start = Next)
         {
-            uint32_t VAddr, Index = 0;
-            while (g_TLB->PAddrToVAddr(Address, VAddr, Index))
+            Next = std::min((Start & ~0xFFF) + 0x1000, End);
+            const int PageLength = Next - Start;
+            ClearRecompCode_Virt(Start + 0x80000000, PageLength, Reason);
+            ClearRecompCode_Virt(Start + 0xA0000000, PageLength, Reason);
+
+            if (g_System->bUseTlb())
             {
-                WriteTrace(TraceRecompiler, TraceInfo, "ClearRecompCode Vaddr %X  len: %d", VAddr, length);
-                ClearRecompCode_Virt(VAddr, length, Reason);
+                uint32_t VAddr, Index = 0;
+                while (g_TLB->PAddrToVAddr(Start, VAddr, Index))
+                {
+                    WriteTrace(TraceRecompiler, TraceInfo, "ClearRecompCode Vaddr %X  len: %d", VAddr, PageLength);
+                    ClearRecompCode_Virt(VAddr, PageLength, Reason);
+                }
             }
         }
     }
@@ -1066,13 +1086,6 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
     {
         if (Address < g_System->RdramSize())
         {
-            if (HostPageSize > 0x1000 && g_System->bSMM_Protect())
-            {
-                // The rest of the host page becomes writable too, later changes there would be missed
-                const uint32_t End = (Address + length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
-                Address &= ~(uint32_t)(HostPageSize - 1);
-                length = std::min(End, g_System->RdramSize()) - Address;
-            }
             int ClearLen = ((length + 3) & ~3);
             if (Address + ClearLen > g_System->RdramSize())
             {
@@ -1081,15 +1094,17 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
             }
             WriteTrace(TraceRecompiler, TraceInfo, "Resetting jump table, Addr: %X  len: %d", Address, ClearLen);
             memset(JumpTable() + (Address >> 2), 0, (ClearLen >> 2) * sizeof(*JumpTable()));
-            if (g_System->bSMM_Protect())
-            {
-                m_MMU.UnProtectMemory(Address + 0x80000000, Address + 0x80000004);
-            }
         }
         else
         {
             WriteTrace(TraceRecompiler, TraceInfo, "Ignoring reset of jump table, Addr: %X  len: %d", Address, ((length + 3) & ~3));
         }
+    }
+
+    if (UnProtect)
+    {
+        const uint32_t End = std::min(Address + length, g_System->RdramSize());
+        m_MMU.UnProtectMemory(Address + 0x80000000, End + 0x80000000 - 1);
     }
 }
 
@@ -1116,17 +1131,16 @@ void CRecompiler::ClearRecompCode_Virt(uint32_t Address, int length, REMOVE_REAS
                 WriteTrace(TraceRecompiler, TraceError, "Delete table (%X): Index = %d", table, AddressIndex);
                 delete table;
                 table = nullptr;
-                m_MMU.UnProtectMemory(Address, Address + length);
 
                 uint32_t PAddr = 0;
-                if (HostPageSize > 0x1000 && m_MMU.TranslateVaddr(Address, PAddr) && PAddr < g_System->RdramSize())
+                if (g_System->bSMM_Protect() && m_MMU.TranslateVaddr(Address, PAddr) && PAddr < g_System->RdramSize())
                 {
-                    // The rest of the host page became writable too. Ends as tables are deleted before this.
-                    const uint32_t HostPage = PAddr & ~(uint32_t)(HostPageSize - 1);
-                    for (uint32_t Page = HostPage; Page < HostPage + HostPageSize; Page += 0x1000)
-                    {
-                        ClearRecompCode_Phys(Page, 0x1000, Reason);
-                    }
+                    // ON ARM64 we need to ensure that we are actually invalidating the whole 16k pages block
+                    ClearRecompCode_Phys(PAddr, DataToWrite, Reason);
+                }
+                else
+                {
+                    m_MMU.UnProtectMemory(Address, Address + length);
                 }
             }
 

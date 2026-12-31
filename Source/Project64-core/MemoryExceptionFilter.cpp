@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include <Common/MemoryManagement.h>
 #include <Project64-core/N64System/Mips/MemoryVirtualMem.h>
 #include <Project64-core/N64System/Recompiler/Recompiler.h>
 #include <Project64-core/N64System/Recompiler/RecompilerCodeLog.h>
@@ -88,9 +89,9 @@ static bool handleSSE(uint32_t memAddress, const uint8_t* typePos)
     if (!amount)
         return false;
 
-    for (uint32_t count = (memAddress & ~0xFFF); count < (memAddress + amount); count += 0x1000)
+    for (uint32_t count = (memAddress & ~(uint32_t)(HostPageSize - 1)); count < (memAddress + amount); count += HostPageSize)
     {
-        g_Recompiler->ClearRecompCode_Phys(count, 0x1000, CRecompiler::Remove_ProtectedMem);
+        g_Recompiler->ClearRecompCode_Phys(count, HostPageSize, CRecompiler::Remove_ProtectedMem);
     }
 
     return true;
@@ -151,9 +152,9 @@ bool CMipsMemoryVM::FilterX86Exception(uint32_t MemAddress, X86_CONTEXT & contex
 #endif
         if (End < g_MMU->RdramSize() && g_Recompiler)
         {
-            for (uint32_t count = (Start & ~0xFFF); count < End; count += 0x1000)
+            for (uint32_t count = (Start & ~(uint32_t)(HostPageSize - 1)); count < End; count += HostPageSize)
             {
-                g_Recompiler->ClearRecompCode_Phys(count, 0x1000, CRecompiler::Remove_ProtectedMem);
+                g_Recompiler->ClearRecompCode_Phys(count, HostPageSize, CRecompiler::Remove_ProtectedMem);
             }
             return true;
         }
@@ -651,9 +652,9 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
     size_t storeSize = VectorStoreSize(inst);
     if (storeSize != 0 && backedByMemory)
     {
-        for (uint64_t page = (MemAddress & ~0xFFFULL); page < MemAddress + storeSize; page += 0x1000)
+        for (uint64_t page = (MemAddress & ~(uint64_t)(HostPageSize - 1)); page < MemAddress + storeSize; page += HostPageSize)
         {
-            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, 0x1000, CRecompiler::Remove_ProtectedMem);
+            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, HostPageSize, CRecompiler::Remove_ProtectedMem);
         }
         return true;
     }
@@ -685,14 +686,14 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
         uint64_t storeSize = inst.ops[0].size / 8;
         if (g_Recompiler)
         {
-            for (uint64_t page = (MemAddress & ~0xFFFULL); page < MemAddress + storeSize; page += 0x1000)
+            for (uint64_t page = (MemAddress & ~(uint64_t)(HostPageSize - 1)); page < MemAddress + storeSize; page += HostPageSize)
             {
                 // TODO: maybe drop
                 if (page >= g_MMU->RdramSize())
                 {
                     break;
                 }
-                g_Recompiler->ClearRecompCode_Phys((uint32_t)page, 0x1000, CRecompiler::Remove_ProtectedMem);
+                g_Recompiler->ClearRecompCode_Phys((uint32_t)page, HostPageSize, CRecompiler::Remove_ProtectedMem);
             }
         }
 
@@ -741,9 +742,9 @@ bool CMipsMemoryVM::FilterAMD64Exception(uint64_t MemAddress, AMD64_CONTEXT& con
             return false;
         }
 
-        for (uint64_t page = (start & ~0xFFFULL); page < start + count * elementSize; page += 0x1000)
+        for (uint64_t page = (start & ~(uint64_t)(HostPageSize - 1)); page < start + count * elementSize; page += HostPageSize)
         {
-            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, 0x1000, CRecompiler::Remove_ProtectedMem);
+            g_Recompiler->ClearRecompCode_Phys((uint32_t)page, HostPageSize, CRecompiler::Remove_ProtectedMem);
         }
         return true;
     }
@@ -1385,7 +1386,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         // RDRAM only faults on writes to pages protected because of recompiled code
         if (MemAddress < g_MMU->RdramSize())
         {
-            g_Recompiler->ClearRecompCode_Phys((uint32_t)MemAddress & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
+            g_Recompiler->ClearRecompCode_Phys((uint32_t)MemAddress & ~(uint32_t)(HostPageSize - 1), HostPageSize, CRecompiler::Remove_ProtectedMem);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         const uint8_t * SearchEnd = std::min(Rip + CRecompMemory::MaxBlockSize, g_Recompiler->CodeEnd());

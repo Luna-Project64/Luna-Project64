@@ -872,8 +872,9 @@ bool CMipsMemoryVM::SB_NonMemory(uint32_t PAddr, uint8_t Value)
 #endif
         if (PAddr < RdramSize())
         {
-            g_Recompiler->ClearRecompCode_Phys(PAddr & ~0xFFF, 0xFFC, CRecompiler::Remove_ProtectedMem);
-            ::ProtectMemory(m_RDRAM + (PAddr & ~0xFFF), 0xFFC, MEM_READWRITE);
+            const uint32_t HostPage = PAddr & ~(uint32_t)(HostPageSize - 1);
+            g_Recompiler->ClearRecompCode_Phys(HostPage, HostPageSize, CRecompiler::Remove_ProtectedMem);
+            ::ProtectMemory(m_RDRAM + HostPage, HostPageSize, MEM_READWRITE);
             *(uint8_t *)(m_RDRAM + PAddr) = Value;
         }
         break;
@@ -911,8 +912,9 @@ bool CMipsMemoryVM::SH_NonMemory(uint32_t PAddr, uint16_t Value)
 #endif
         if (PAddr < RdramSize())
         {
-            g_Recompiler->ClearRecompCode_Phys(PAddr & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
-            ::ProtectMemory(m_RDRAM + (PAddr & ~0xFFF), 0xFFC, MEM_READWRITE);
+            const uint32_t HostPage = PAddr & ~(uint32_t)(HostPageSize - 1);
+            g_Recompiler->ClearRecompCode_Phys(HostPage, HostPageSize, CRecompiler::Remove_ProtectedMem);
+            ::ProtectMemory(m_RDRAM + HostPage, HostPageSize, MEM_READWRITE);
             *(uint16_t *)(m_RDRAM + PAddr) = Value;
         }
         break;
@@ -972,8 +974,9 @@ bool CMipsMemoryVM::SW_NonMemory(uint32_t PAddr, uint32_t Value)
 #endif
         if (PAddr < RdramSize())
         {
-            g_Recompiler->ClearRecompCode_Phys(PAddr & ~0xFFF, 0x1000, CRecompiler::Remove_ProtectedMem);
-            ::ProtectMemory(m_RDRAM + (PAddr & ~0xFFF), 0xFFC, MEM_READWRITE);
+            const uint32_t HostPage = PAddr & ~(uint32_t)(HostPageSize - 1);
+            g_Recompiler->ClearRecompCode_Phys(HostPage, HostPageSize, CRecompiler::Remove_ProtectedMem);
+            ::ProtectMemory(m_RDRAM + HostPage, HostPageSize, MEM_READWRITE);
             *(uint32_t *)(m_RDRAM + PAddr) = Value;
         }
         break;
@@ -1042,6 +1045,17 @@ void CMipsMemoryVM::UpdateFieldSerration(uint32_t interlaced)
     m_FieldSerration &= interlaced;
 }
 
+static void RoundToHostPages(uint32_t & Start, int32_t & Length, uint32_t RdramSize)
+{
+    const uint32_t HostStart = Start & ~(uint32_t)(HostPageSize - 1);
+    const uint32_t HostEnd = (Start + Length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
+    if (HostEnd <= RdramSize)
+    {
+        Start = HostStart;
+        Length = HostEnd - HostStart;
+    }
+}
+
 void CMipsMemoryVM::ProtectMemory(uint32_t StartVaddr, uint32_t EndVaddr)
 {
     WriteTrace(TraceProtectedMem, TraceDebug, "StartVaddr: %08X EndVaddr: %08X", StartVaddr, EndVaddr);
@@ -1069,19 +1083,9 @@ void CMipsMemoryVM::ProtectMemory(uint32_t StartVaddr, uint32_t EndVaddr)
     }
 
     // Protect that memory address space
+    RoundToHostPages(StartPAddr, Length, RdramSize());
     uint8_t * MemLoc = Rdram() + StartPAddr;
     WriteTrace(TraceProtectedMem, TraceDebug, "Paddr: %08X Length: %X", StartPAddr, Length);
-
-    if (HostPageSize > 0x1000)
-    {
-        const uint32_t HostStart = StartPAddr & ~(uint32_t)(HostPageSize - 1);
-        const uint32_t HostEnd = (StartPAddr + Length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
-        if (HostEnd <= RdramSize())
-        {
-            MemLoc = Rdram() + HostStart;
-            Length = HostEnd - HostStart;
-        }
-    }
     ::ProtectMemory(MemLoc, Length, MEM_READONLY);
 }
 
@@ -1109,6 +1113,7 @@ void CMipsMemoryVM::UnProtectMemory(uint32_t StartVaddr, uint32_t EndVaddr)
     }
 
     //Protect that memory address space
+    RoundToHostPages(StartPAddr, Length, RdramSize());
     uint8_t * MemLoc = Rdram() + StartPAddr;
     ::ProtectMemory(MemLoc, Length, MEM_READWRITE);
 }
