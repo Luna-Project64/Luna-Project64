@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include <mach/mach_time.h>
+#endif
 #include "Project64-core/N64System/SpeedLimiter.h"
 
 #include <Common/Util.h>
@@ -153,6 +156,10 @@ void CSpeedLimiter::WaitUntil(int64_t Deadline)
     {
         Sleep((DWORD)((Remaining * 1000 + m_Frequency - 1) / m_Frequency));
     }
+#elif defined(__APPLE__)
+    mach_timebase_info_data_t Base;
+    mach_timebase_info(&Base);
+    mach_wait_until(mach_absolute_time() + (uint64_t)Remaining * 1000 * Base.denom / Base.numer);
 #else
     struct timespec Until;
     Until.tv_sec = Deadline / 1000000;

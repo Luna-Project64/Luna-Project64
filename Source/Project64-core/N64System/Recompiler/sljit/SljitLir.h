@@ -1,10 +1,10 @@
 #pragma once
 
 /*
- * The Windows headers used on Linux define _WIN64. SLJIT would pick the
+ * The Windows headers used on Linux and macOS define _WIN64. SLJIT would pick the
  * Windows calling convention here, but not in its own C file.
  */
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #pragma push_macro("_WIN32")
 #pragma push_macro("_WIN64")
 #undef _WIN32
@@ -13,7 +13,7 @@
 
 #include <3rdParty/sljit/sljit_src/sljitLir.h>
 
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #pragma pop_macro("_WIN64")
 #pragma pop_macro("_WIN32")
 #endif

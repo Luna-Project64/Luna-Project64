@@ -183,9 +183,16 @@ static std::string latestRelease(void)
     return result;
 }
 
+#ifdef DOWS
+extern "C" void dows_thread_init();
+#endif
+
 static void DoCheckUpdates(void)
 try
 {
+#ifdef DOWS
+    dows_thread_init();
+#endif
     CoInitialize(nullptr);
 
     std::string latest = latestRelease();

@@ -9,6 +9,36 @@
 #include <poll.h>
 #include <sys/socket.h>
 
+#ifdef __APPLE__
+static int SetNonBlocking(int fd)
+{
+    if (fd >= 0)
+    {
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+        fcntl(fd, F_SETFD, FD_CLOEXEC);
+    }
+    return fd;
+}
+
+static int OpenPipe(int* fds)
+{
+    const int res = pipe(fds);
+    if (res == 0)
+    {
+        SetNonBlocking(fds[0]);
+        SetNonBlocking(fds[1]);
+    }
+    return res;
+}
+
+static int OpenSocket() { return SetNonBlocking(socket(AF_INET, SOCK_STREAM, 0)); }
+static int AcceptSocket(int fd) { return SetNonBlocking(accept(fd, nullptr, nullptr)); }
+#else
+static int OpenPipe(int* fds) { return pipe2(fds, O_NONBLOCK | O_CLOEXEC); }
+static int OpenSocket() { return socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0); }
+static int AcceptSocket(int fd) { return accept4(fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC); }
+#endif
+
 static inline int ToFd(HANDLE h)
 {
     return (int)(intptr_t)h;
@@ -49,7 +79,7 @@ void CScriptInstance::IoInit()
 {
     m_WakeFd[0] = -1;
     m_WakeFd[1] = -1;
-    if (pipe2(m_WakeFd, O_NONBLOCK | O_CLOEXEC) != 0)
+    if (OpenPipe(m_WakeFd) != 0)
     {
         m_WakeFd[0] = -1;
         m_WakeFd[1] = -1;
@@ -147,7 +177,7 @@ void CScriptInstance::IoReleaseAsyncFile(const IOFD& iofd)
 
 HANDLE CScriptInstance::CreateSocket()
 {
-    int fd = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    int fd = OpenSocket();
     HANDLE h = ToHandle(fd);
     AddAsyncFile(h, true);
     return h;
@@ -280,7 +310,7 @@ CScriptInstance::WaitForEvent(IOLISTENER** lpListener)
         }
         case EVENT_ACCEPT:
         {
-            int child = accept4(fd, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+            int child = AcceptSocket(fd);
             if (child < 0)
             {
                 if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)

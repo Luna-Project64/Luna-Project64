@@ -1,7 +1,11 @@
 #pragma once
+#include <array>
 #include <Common/md5.h>
 #include <Project64-core/N64System/Recompiler/RecompilerOps.h>
 #include <Project64-core/N64System/Recompiler/CodeSection.h>
+
+// The first opcodes of a block, to detect that they changed
+using MemSnapshot = std::array<uint8_t, 16>;
 
 class CCodeBlock
 {
@@ -26,8 +30,8 @@ public:
     CCodeSection * ExistingSection(uint32_t Addr) { return m_EnterSection->ExistingSection(Addr, NextTest()); }
     bool SectionAccessible(uint32_t m_SectionID) { return m_EnterSection->SectionAccessible(m_SectionID, NextTest()); }
 
-    __m128i   MemContents() const { return m_MemContents; }
-    __m128i * MemLocation() const { return m_MemLocation; }
+    const MemSnapshot & MemContents() const { return m_MemContents; }
+    const void * MemLocation() const { return m_MemLocation; }
 
     uint32_t NextTest();
 
@@ -59,7 +63,7 @@ private:
     CCodeSection   * m_EnterSection;
     int32_t          m_Test;
     MD5Digest        m_Hash;
-	__m128i          m_MemContents;
-    __m128i *        m_MemLocation;
+    MemSnapshot      m_MemContents;
+    const void *     m_MemLocation;
     CRecompilerOps * m_RecompilerOps;
 };

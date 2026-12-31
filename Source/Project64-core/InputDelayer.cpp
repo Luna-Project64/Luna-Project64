@@ -62,8 +62,15 @@ void InputDelayer::stop()
 	m_Worker.join();
 }
 
+#ifdef DOWS
+extern "C" void dows_thread_init();
+#endif
+
 void InputDelayer::work()
 {
+#ifdef DOWS
+	dows_thread_init();
+#endif
 	// I have no clue what this does or if it is needed but I am sure it is of critical importance
 	auto ctl = g_Plugins->Control();
 	auto controls = ctl->PluginControllers();

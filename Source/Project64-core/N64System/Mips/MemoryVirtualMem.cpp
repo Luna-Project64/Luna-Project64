@@ -1072,6 +1072,16 @@ void CMipsMemoryVM::ProtectMemory(uint32_t StartVaddr, uint32_t EndVaddr)
     uint8_t * MemLoc = Rdram() + StartPAddr;
     WriteTrace(TraceProtectedMem, TraceDebug, "Paddr: %08X Length: %X", StartPAddr, Length);
 
+    if (HostPageSize > 0x1000)
+    {
+        const uint32_t HostStart = StartPAddr & ~(uint32_t)(HostPageSize - 1);
+        const uint32_t HostEnd = (StartPAddr + Length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
+        if (HostEnd <= RdramSize())
+        {
+            MemLoc = Rdram() + HostStart;
+            Length = HostEnd - HostStart;
+        }
+    }
     ::ProtectMemory(MemLoc, Length, MEM_READONLY);
 }
 

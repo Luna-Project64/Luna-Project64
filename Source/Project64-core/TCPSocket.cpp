@@ -40,6 +40,10 @@ Removed nall references and weird C++ style by aglab2
 struct sockaddr_in;
 struct sockaddr_in6;
 
+#ifdef DOWS
+extern "C" void dows_thread_init();
+#endif
+
 namespace {
     constexpr bool TCP_LOG_MESSAGES = false;
 
@@ -115,6 +119,9 @@ namespace TCP
         serverRunning = true;
 
         auto threadServer = std::thread([this, port, useIPv4]() {
+#ifdef DOWS
+            dows_thread_init();
+#endif
             while (!stopServer) {
                 fdServer = socket(useIPv4 ? AF_INET : AF_INET6, SOCK_STREAM, 0);
                 if (fdServer < 0)
@@ -251,6 +258,9 @@ namespace TCP
 
         auto threadReceive = std::thread([this]()
             {
+#ifdef DOWS
+                dows_thread_init();
+#endif
                 uint8_t packet[TCP_BUFFER_SIZE]{ 0 };
 
                 while (!stopServer)

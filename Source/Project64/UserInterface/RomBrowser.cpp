@@ -1307,7 +1307,7 @@ void CRomBrowser::WatchRomDirChanged(CRomBrowser * _this)
     }
     catch (...)
     {
-        WriteTrace(TraceUserInterface, TraceError, __FUNCTION__ ":  Unhandled Exception");
+        WriteTrace(TraceUserInterface, TraceError, "%s: Unhandled exception", __FUNCTION__);
     }
 }
 

@@ -1925,6 +1925,14 @@ CSljitRecompilerOps::MemoryAccess CSljitRecompilerOps::EmitAddress(Access Type, 
         const int32_t Offset = (int16_t)m_Opcode.offset;
         Memory.Address = { SLJIT_MEM1(HostReg(CRegInfo::Gpr, Pointer)), Unaligned ? Offset & ~3 : Offset ^ (int32_t)Swizzle };
         Memory.Shift = Imm(8 * ((Offset & 3) ^ (ShiftRight ? 3 : 0)));
+#if defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
+        // The access has to be a single host instruction, these offsets fit into any
+        if (Memory.Address.Value < -256 || Memory.Address.Value > 255)
+        {
+            Op2(SLJIT_ADD, Host(SLJIT_R0), Host(HostReg(CRegInfo::Gpr, Pointer)), Imm(Memory.Address.Value));
+            Memory.Address = { SLJIT_MEM1(SLJIT_R0), 0 };
+        }
+#endif
         Memory.Instruction = sljit_emit_label(m_Compiler);
         return Memory;
     }
@@ -2413,6 +2421,18 @@ void CSljitRecompilerOps::SquareRoot(bool Double)
         Fop1(SLJIT_MOV_F64 | Size, Host(Dst), Host(SLJIT_FR0));
     }
     FprCommit(m_Opcode.fd, Double, Dst);
+#elif defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
+    const sljit_s32 Size = Double ? 0 : SLJIT_32;
+    Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), FprSrc(m_Opcode.fs, Double));
+    const uint32_t Vector = (uint32_t)sljit_get_register_index(SLJIT_FLOAT_REGISTER, SLJIT_FR0);
+    uint32_t Fsqrt = (Double ? 0x1E61C000 : 0x1E21C000) | (Vector << 5) | Vector;
+    sljit_emit_op_custom(m_Compiler, &Fsqrt, sizeof(Fsqrt));
+    sljit_s32 Dst = FprDest(m_Opcode.fd, Double);
+    if (Dst != SLJIT_FR0)
+    {
+        Fop1(SLJIT_MOV_F64 | Size, Host(Dst), Host(SLJIT_FR0));
+    }
+    FprCommit(m_Opcode.fd, Double, Dst);
 #else
     Interpret();
 #endif
@@ -2435,6 +2455,13 @@ void CSljitRecompilerOps::ToWord(bool Double, bool Truncate)
         const uint8_t Reg = (uint8_t)sljit_get_register_index(SLJIT_GP_REGISTER, SLJIT_R0);
         uint8_t Convert[] = { (uint8_t)(Double ? 0xF2 : 0xF3), 0x0F, 0x2D, (uint8_t)(0xC0 | (Reg << 3) | Xmm) };
         sljit_emit_op_custom(m_Compiler, Convert, sizeof(Convert));
+#elif defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
+        // SLJIT only truncates, round as the current mode says before
+        Fop1(SLJIT_MOV_F64 | Size, Host(SLJIT_FR0), FprSrc(m_Opcode.fs, Double));
+        const uint32_t Vector = (uint32_t)sljit_get_register_index(SLJIT_FLOAT_REGISTER, SLJIT_FR0);
+        uint32_t Frinti = (Double ? 0x1E67C000 : 0x1E27C000) | (Vector << 5) | Vector;
+        sljit_emit_op_custom(m_Compiler, &Frinti, sizeof(Frinti));
+        Fop1(SLJIT_CONV_S32_FROM_F64 | Size, Host(SLJIT_R0), Host(SLJIT_FR0));
 #else
         Interpret();
         return;

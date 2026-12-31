@@ -30,6 +30,7 @@ Removed nall references and weird C++ style by aglab2
 using namespace NumConv;
 
 #include <inttypes.h>
+#include <thread>
 
 namespace {
     constexpr bool GDB_LOG_MESSAGES = false;
@@ -555,7 +556,7 @@ hooks.targetXML ? ";xmlRegisters+;qXfer:features:read+" : "" // (see: https://ma
                 }
             }
 
-            if (wasHalted) _Thrd_yield();
+            if (wasHalted) std::this_thread::yield();
         }
     }
 

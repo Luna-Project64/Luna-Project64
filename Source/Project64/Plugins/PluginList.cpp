@@ -52,7 +52,7 @@ void CPluginList::AddPluginFromDir(CPath Dir)
     }
 
 #ifdef DOWS
-    Dir.SetNameExtension("*.so");
+    Dir.SetNameExtension("*" DLL_EXTENSION);
 #else
     Dir.SetNameExtension("*.dll");
 #endif

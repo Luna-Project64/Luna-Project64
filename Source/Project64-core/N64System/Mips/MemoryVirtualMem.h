@@ -33,7 +33,7 @@
 *   GPR bits[63..0]         b1b2b3b4 b5b6b7b8
 */
 
-#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
+#if defined(__i386__) || defined(_M_IX86) || (defined(DOWS) && !defined(_M_ARM64))
 class CX86RecompilerOps;
 #elif defined(__arm__) || defined(_M_ARM)
 class CArmRecompilerOps;
@@ -114,7 +114,7 @@ private:
     CMipsMemoryVM(const CMipsMemoryVM &);
     CMipsMemoryVM & operator=(const CMipsMemoryVM &);
 
-#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
+#if defined(__i386__) || defined(_M_IX86) || (defined(DOWS) && !defined(_M_ARM64))
     friend class CX86RecompilerOps;
 #elif defined(__arm__) || defined(_M_ARM)
     friend class CArmRegInfo;
@@ -125,6 +125,9 @@ private:
     static void ChangeSpStatus();
     static void ChangeMiIntrMask();
 
+#if defined(_M_ARM64)
+public:
+#endif
     bool LB_NonMemory(uint32_t PAddr, uint32_t * Value, bool SignExtend);
     bool LH_NonMemory(uint32_t PAddr, uint32_t * Value, bool SignExtend);
     bool LW_NonMemory(uint32_t PAddr, uint32_t * Value);
@@ -132,6 +135,9 @@ private:
     bool SB_NonMemory(uint32_t PAddr, uint8_t Value);
     bool SH_NonMemory(uint32_t PAddr, uint16_t Value);
     bool SW_NonMemory(uint32_t PAddr, uint32_t Value);
+#if defined(_M_ARM64)
+private:
+#endif
 
     static void Load32RDRAMRegisters(void);
     static void Load32SPRegisters(void);
@@ -162,7 +168,7 @@ private:
     static void Write32CartridgeDomain2Address2(void);
     static void Write32PifRam(void);
 
-#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
+#if defined(__i386__) || defined(_M_IX86) || (defined(DOWS) && !defined(_M_ARM64))
 
     typedef struct _X86_CONTEXT
     {
@@ -209,6 +215,9 @@ private:
     static bool LocateAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t *& slot, unsigned & bits, unsigned & shift);
     static bool ReadAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t & value);
     static bool WriteAMD64Register(const AMD64_CONTEXT & context, uint8_t index, uint64_t value);
+#endif
+#if defined(_M_ARM64)
+    static bool FilterArm64Exception(uint64_t MemAddress, struct _ARM64_NT_CONTEXT * Context);
 #endif
 #ifdef __arm__
     static void DumpArmExceptionInfo(uint32_t MemAddress, mcontext_t & context);

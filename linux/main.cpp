@@ -1,12 +1,23 @@
 #include <windows.h>
 #include <commctrl.h>
+#include <dows.h>
 
 #include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef __APPLE__
+#include <limits.h>
+#include <mach-o/dyld.h>
+#endif
 #include <sys/resource.h>
 
 #include <string>
+
+#ifdef __APPLE__
+#define DLL_SUFFIX ".dylib"
+#else
+#define DLL_SUFFIX ".so"
+#endif
 
 typedef int (*WinMainFn)(HMODULE, int argc, char **argv);
 
@@ -55,7 +66,7 @@ static inline char *get_bindir( const char *argv0 )
     free( path );
 #elif defined(__APPLE__)
     uint32_t path_size = PATH_MAX;
-    char *path = xmalloc( path_size );
+    char *path = (char *) malloc( path_size );
     if (!_NSGetExecutablePath( path, &path_size ))
         dir = realpath( path, NULL );
     free( path );
@@ -83,12 +94,8 @@ static void set_fd_limit()
 }
 
 __attribute__((visibility("hidden"))) IMAGE_DOS_HEADER __ImageBase;
-extern "C" void dows_init(HMODULE hm);
 
-int main(int argc, const char* argv[]) {
-    set_fd_limit();
-    dows_init((HMODULE) &__ImageBase);
-
+static int app_main(int argc, char** argv) {
     // Load this library deferred, things explode if you dont
     HMODULE comctl32 = LoadLibraryA("comctl32.dll");
     if (!comctl32) {
@@ -115,7 +122,7 @@ int main(int argc, const char* argv[]) {
 
     std::string path = get_bindir(*argv);
 
-    HMODULE luna = LoadLibraryA((path + "/libluna.so").c_str());
+    HMODULE luna = LoadLibraryA((path + "/libluna" DLL_SUFFIX).c_str());
     if (!luna)  {
         fputs("failed to load luna\n", stderr);
         return 1;
@@ -130,4 +137,9 @@ int main(int argc, const char* argv[]) {
     winMain(luna, argc, (char**) argv);
     // There is like no chance to cleanly finish, so just bail out.
     _Exit(0);
+}
+
+int main(int argc, char** argv) {
+    set_fd_limit();
+    return dows_run_main((HMODULE) &__ImageBase, app_main, argc, argv);
 }

@@ -624,8 +624,7 @@ void CRecompiler::RecompilerMain_Lookup_validate()
             }
             else
             {
-                __m128i cmp = _mm_cmpeq_epi16(info->MemContents(), _mm_loadu_si128(info->MemLocation()));
-                if ((uint16_t)_mm_movemask_epi8(cmp) != 0xffffU)
+                if (info->MemChanged())
                 {
                     ClearRecompCode_Virt((info->EnterPC() - 0x1000) & ~0xFFF, 0x3000, Remove_ValidateFunc);
                     info = nullptr;
@@ -693,8 +692,7 @@ void CRecompiler::RecompilerMain_Lookup_validate_TLB()
             }
             else
             {
-                __m128i cmp = _mm_cmpeq_epi16(info->MemContents(), _mm_loadu_si128(info->MemLocation()));
-                if ((uint16_t)_mm_movemask_epi8(cmp) != 0xffffU)
+                if (info->MemChanged())
                 {
                     if (PhysicalAddr > 0x1000)
                     {
@@ -1068,6 +1066,13 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
     {
         if (Address < g_System->RdramSize())
         {
+            if (HostPageSize > 0x1000 && g_System->bSMM_Protect())
+            {
+                // The rest of the host page becomes writable too, later changes there would be missed
+                const uint32_t End = (Address + length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
+                Address &= ~(uint32_t)(HostPageSize - 1);
+                length = std::min(End, g_System->RdramSize()) - Address;
+            }
             int ClearLen = ((length + 3) & ~3);
             if (Address + ClearLen > g_System->RdramSize())
             {
@@ -1112,6 +1117,17 @@ void CRecompiler::ClearRecompCode_Virt(uint32_t Address, int length, REMOVE_REAS
                 delete table;
                 table = nullptr;
                 m_MMU.UnProtectMemory(Address, Address + length);
+
+                uint32_t PAddr = 0;
+                if (HostPageSize > 0x1000 && m_MMU.TranslateVaddr(Address, PAddr) && PAddr < g_System->RdramSize())
+                {
+                    // The rest of the host page became writable too. Ends as tables are deleted before this.
+                    const uint32_t HostPage = PAddr & ~(uint32_t)(HostPageSize - 1);
+                    for (uint32_t Page = HostPage; Page < HostPage + HostPageSize; Page += 0x1000)
+                    {
+                        ClearRecompCode_Phys(Page, 0x1000, Reason);
+                    }
+                }
             }
 
             if (DataLeft > 0)

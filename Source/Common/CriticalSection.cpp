@@ -13,7 +13,7 @@ CriticalSection::CriticalSection()
 
     pthread_mutexattr_t mAttr;
     pthread_mutexattr_init(&mAttr);
-    pthread_mutexattr_settype(&mAttr, PTHREAD_MUTEX_RECURSIVE_NP);
+    pthread_mutexattr_settype(&mAttr, PTHREAD_MUTEX_RECURSIVE);
     pthread_mutex_init((pthread_mutex_t *)m_cs, &mAttr);
     pthread_mutexattr_destroy(&mAttr);
 #endif

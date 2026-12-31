@@ -1,4 +1,5 @@
 #pragma once
+#include <string.h>
 #include <Project64-core/N64System/Recompiler/CodeBlock.h>
 
 class CCompiledFunc
@@ -18,8 +19,7 @@ public:
     CCompiledFunc*    Next () const { return m_Next; }
     void SetNext(CCompiledFunc* Next) { m_Next = Next; }
 
-    __m128i MemContents() { return m_MemContents; }
-	__m128i* MemLocation() { return m_MemLocation; }
+    bool MemChanged() const { return memcmp(m_MemContents.data(), m_MemLocation, m_MemContents.size()) != 0; }
 
 private:
     CCompiledFunc(void);
@@ -35,8 +35,8 @@ private:
     Func m_Function;
 
     CCompiledFunc* m_Next;
-    __m128i m_MemContents;
-	__m128i* m_MemLocation;
+    MemSnapshot m_MemContents;
+    const void * m_MemLocation;
 };
 
 typedef std::map<uint32_t, CCompiledFunc *> CCompiledFuncList;

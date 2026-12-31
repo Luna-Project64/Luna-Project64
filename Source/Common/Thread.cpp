@@ -138,7 +138,7 @@ void CThread::Terminate(void)
 
 uint32_t CThread::GetCurrentThreadId(void)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || (defined(DOWS) && defined(__APPLE__))
     return ::GetCurrentThreadId();
 #elif defined(SYS_gettid) || defined(__NR_gettid)
     return syscall(__NR_gettid); // GLIBC has no implementation of gettid()

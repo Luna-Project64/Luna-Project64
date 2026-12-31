@@ -15,7 +15,7 @@
 #include <Project64-core/N64System/Recompiler/Arm/ArmOpCode.h>
 #endif
 
-#if defined(__i386__) || defined(_M_IX86) || defined(DOWS)
+#if defined(__i386__) || defined(_M_IX86) || (defined(DOWS) && !defined(_M_ARM64))
 
 static bool handleSSE(uint32_t memAddress, const uint8_t* typePos)
 {
@@ -1374,7 +1374,12 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
     uintptr_t MemAddress = lpEP->ExceptionRecord->ExceptionInformation[1] - (uintptr_t)g_MMU->Rdram();
 
 #ifdef LUNA_SLJIT
-    const uint8_t * Rip = (const uint8_t *)lpEP->ContextRecord->Rip;
+#ifdef _M_ARM64
+    auto & ProgramCounter = lpEP->ContextRecord->Pc;
+#else
+    auto & ProgramCounter = lpEP->ContextRecord->Rip;
+#endif
+    const uint8_t * Rip = (const uint8_t *)ProgramCounter;
     if (dwExptCode == EXCEPTION_ACCESS_VIOLATION && g_Recompiler != nullptr && Rip >= g_Recompiler->CodeStart() && Rip < g_Recompiler->CodeEnd())
     {
         // RDRAM only faults on writes to pages protected because of recompiled code
@@ -1384,7 +1389,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         const uint8_t * SearchEnd = std::min(Rip + CRecompMemory::MaxBlockSize, g_Recompiler->CodeEnd());
-        if (FaultRedirect::Redirect(lpEP->ContextRecord->Rip, g_Recompiler->CodeStart(), SearchEnd))
+        if (FaultRedirect::Redirect((uint64_t &)ProgramCounter, g_Recompiler->CodeStart(), SearchEnd))
         {
             return EXCEPTION_CONTINUE_EXECUTION;
         }
@@ -1392,6 +1397,9 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
 #endif
 
     bool filtered;
+#ifdef _M_ARM64
+    filtered = dwExptCode == EXCEPTION_ACCESS_VIOLATION && FilterArm64Exception(MemAddress, lpEP->ContextRecord);
+#else
     if (lpEP->ContextRecord->SegCs == 0x23)
     {
         X86_CONTEXT context;
@@ -1434,6 +1442,7 @@ int32_t CMipsMemoryVM::MemoryFilter(uint32_t dwExptCode, void * lpExceptionPoint
         FillAMD64VectorContext(context, lpEP->ContextRecord);
         filtered = FilterAMD64Exception(MemAddress, context);
     }
+#endif
 
     if (filtered)
     {

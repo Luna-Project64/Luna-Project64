@@ -5,14 +5,23 @@
 #include <array>
 #include <string.h>
 
+#if defined(SLJIT_CONFIG_ARM_64) && SLJIT_CONFIG_ARM_64
+#define FAULT_REDIRECT_ARM64
+#endif
+
 namespace
 {
+#ifdef FAULT_REDIRECT_ARM64
+    // udf #0x554C, udf #0x414E
+    constexpr uint8_t Marker[] = { 0x4C, 0x55, 0x00, 0x00, 0x4E, 0x41, 0x00, 0x00 };
+#else
     constexpr uint8_t Marker[] = { 0x0F, 0x0B, 0x4C, 0x55, 0x4E, 0x41, 0x0F, 0x0B };
     constexpr uint8_t ShortJmp = 0xEB;
     constexpr uint8_t NearJmp = 0xE9;
     constexpr uint8_t ShortJe = 0x74;
     constexpr uint8_t NearJe[] = { 0x0F, 0x84 };
     constexpr uint8_t NopNearJmp[] = { 0x90, NearJmp };
+#endif
 
     // Enough for the code that EmitAddress() and StoreUnaligned() put between the branch and an access
     constexpr ptrdiff_t MaxBranchDistance = 128;
@@ -28,6 +37,30 @@ namespace
         return g_Faults[(Access * 0x9E3779B97F4A7C15ULL) >> 52];
     }
 
+#ifdef FAULT_REDIRECT_ARM64
+    uint32_t ReadInstruction(const uint8_t * Code)
+    {
+        uint32_t Instruction;
+        memcpy(&Instruction, Code, sizeof(Instruction));
+        return Instruction;
+    }
+
+    // Reads the jump of a marker, returns its end or nullptr
+    const uint8_t * ReadJump(const uint8_t * Jump, const uint8_t * CodeEnd, const uint8_t *& Target)
+    {
+        if (CodeEnd - Jump < 4)
+        {
+            return nullptr;
+        }
+        const uint32_t Instruction = ReadInstruction(Jump);
+        if ((Instruction & 0xFC000000) != 0x14000000)
+        {
+            return nullptr;
+        }
+        Target = Jump + ((int32_t)(Instruction << 6) >> 6) * (ptrdiff_t)4;
+        return Jump + 4;
+    }
+#else
     // Reads the jump of a marker, returns its end or nullptr
     const uint8_t * ReadJump(const uint8_t * Jump, const uint8_t * CodeEnd, const uint8_t *& Target)
     {
@@ -45,6 +78,7 @@ namespace
         }
         return nullptr;
     }
+#endif
 
     bool IsMarker(const uint8_t * Code, const uint8_t * CodeEnd)
     {
@@ -82,8 +116,8 @@ namespace
     /*
      * WARNING: this is a hack and not a feature of SLJIT. It overwrites machine
      * code that SLJIT generated, and depends on how SLJIT encodes
-     * sljit_emit_cmp(SLJIT_EQUAL) on x86-64: with a JE rel32 or JE rel8. SLJIT
-     * can change that in any version.
+     * sljit_emit_cmp(SLJIT_EQUAL) on x86-64: with a JE rel32 or JE rel8, and on
+     * ARM64: with a B.EQ. SLJIT can change that in any version.
      *
      * SLJIT can only change the target of a jump (SLJIT_REWRITABLE_JUMP), not its
      * condition, and such a jump would make every memory access slower.
@@ -97,6 +131,20 @@ namespace
      */
     void AlwaysTakeBranch(uint8_t * Access, const uint8_t * ColdPath, const uint8_t * CodeStart)
     {
+#ifdef FAULT_REDIRECT_ARM64
+        for (uint8_t * Branch = Access - 4; Access - Branch < MaxBranchDistance && Branch >= CodeStart; Branch -= 4)
+        {
+            const uint32_t Instruction = ReadInstruction(Branch);
+            const ptrdiff_t Offset = ((int32_t)(Instruction << 8) >> 13);
+            if ((Instruction & 0xFF00001F) == 0x54000000 && Branch + Offset * 4 == ColdPath)
+            {
+                const uint32_t Always = 0x14000000 | ((uint32_t)Offset & 0x03FFFFFF);
+                memcpy(Branch, &Always, sizeof(Always));
+                __builtin___clear_cache((char *)Branch, (char *)Branch + sizeof(Always));
+                return;
+            }
+        }
+#else
         for (uint8_t * End = Access; Access - End < MaxBranchDistance && End - CodeStart >= 6; End--)
         {
             uint8_t * Near = End - 6;
@@ -115,12 +163,21 @@ namespace
                 return;
             }
         }
+#endif
     }
 }
 
 void FaultRedirect::EmitMarker(sljit_compiler * Compiler, sljit_label * Access)
 {
+#ifdef FAULT_REDIRECT_ARM64
+    for (size_t i = 0; i < sizeof(Marker); i += 4)
+    {
+        uint32_t Instruction = ReadInstruction(Marker + i);
+        sljit_emit_op_custom(Compiler, &Instruction, sizeof(Instruction));
+    }
+#else
     sljit_emit_op_custom(Compiler, (void *)Marker, sizeof(Marker));
+#endif
     sljit_set_label(sljit_emit_jump(Compiler, SLJIT_JUMP), Access);
 }
 

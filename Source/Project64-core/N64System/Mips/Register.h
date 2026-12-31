@@ -1,4 +1,10 @@
 #pragma once
+#ifdef __APPLE__
+// Names of Mach exceptions
+#include <mach/exception_types.h>
+#undef EXC_SYSCALL
+#undef EXC_BREAK
+#endif
 
 #include <Common/Platform.h>
 #include <Project64-core/N64System/N64Types.h>

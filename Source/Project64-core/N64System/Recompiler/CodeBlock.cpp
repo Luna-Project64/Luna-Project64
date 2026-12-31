@@ -67,14 +67,14 @@ m_Test(1)
     m_Sections.push_back(m_EnterSection);
     m_SectionMap.insert(SectionMap::value_type(VAddrEnter, m_EnterSection));
 
-    if (g_TransVaddr->VAddrToRealAddr(VAddrEnter, *(reinterpret_cast<void **>(&m_MemLocation))))
+    if (g_TransVaddr->VAddrToRealAddr(VAddrEnter, *(const_cast<void **>(&m_MemLocation))))
     {
-        m_MemContents = _mm_loadu_si128(m_MemLocation);
+        memcpy(m_MemContents.data(), m_MemLocation, m_MemContents.size());
     }
     else
     {
-        memset(&m_MemLocation, 0, sizeof(m_MemLocation));
-        memset(&m_MemContents, 0, sizeof(m_MemContents));
+        m_MemLocation = nullptr;
+        m_MemContents.fill(0);
     }
 
     AnalyseBlock();

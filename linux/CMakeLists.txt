@@ -1,60 +1,24 @@
 cmake_minimum_required(VERSION 3.24)
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-
 set(CMAKE_C_COMPILER "clang" CACHE STRING "C compiler" FORCE)
 set(CMAKE_CXX_COMPILER "clang++" CACHE STRING "C++ compiler" FORCE)
-
-# set (CMAKE_C_FLAGS "" CACHE STRING "C flags" FORCE)
-# set (CMAKE_CXX_FLAGS "" CACHE STRING "C++ flags" FORCE)
-
 project(Project64 LANGUAGES C CXX)
 
-set(CMAKE_C_STANDARD 17)
+set(DOWS "${CMAKE_SOURCE_DIR}/dows-release" CACHE PATH "SDK of dows")
+include(${DOWS}/cmake/dows.cmake)
 
-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-
-set(CMAKE_BUILD_RPATH_USE_ORIGIN ON)
-set(CMAKE_INSTALL_RPATH "$ORIGIN/rt")
-set(CMAKE_BUILD_RPATH "$ORIGIN/rt")
-
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
-
-# Optional: keep the source tree clean by using an out-of-source build.
-if("${CMAKE_SOURCE_DIR}" STREQUAL "${CMAKE_BINARY_DIR}")
-    message(WARNING "In-source build detected. It is recommended to build in a separate directory.")
+if(APPLE)
+    enable_language(OBJC)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(DBUS REQUIRED IMPORTED_TARGET dbus-1)
 endif()
-
-add_compile_options(
-    -mssse3
-    -fms-extensions
-    -fdelayed-template-parsing
-    -Wno-incompatible-pointer-types
-    -ggdb
-    -ivfsoverlay ${CMAKE_SOURCE_DIR}/dows-release/win.yaml
-    -I/dows
-    # The reason why memcpy with fsrm was added is to try to avoid cases
-    # when libc will decide to change its 'memcpy' implementation which is needed for mem filter.
-    # Currently I do support AVX2 vector copy support but it is better to be more robust.
-    "SHELL:-Xclang -target-feature -Xclang +fsrm"
-    "SHELL:-mllvm -x86-use-fsrm-for-memcpy"
-#    -fsanitize=address
-)
-#add_link_options(-fsanitize=address)
-
-include_directories(SYSTEM dows-release/include dows-release/idl dows-release/include/atl ../Source ../Source/Project64-core ../RAInterface)
-include_directories(../Source/3rdParty/zlib ../Source/3rdParty ../Source/Project64)
-
 find_package(PNG REQUIRED)
 
-add_compile_definitions(DOWS __WINESRC__ WINE_UNICODE_NATIVE WINE_UNIX_LIB _M_X64 _WCHAR_T_DEFINED _WCTYPE_T_DEFINED _ATL_NO_DOCHOSTUIHANDLER)
-add_compile_definitions(WINVER=0x0600 _WIN32_WINNT=0x0600 _WIN32_IE=0x0600 _RICHEDIT_VER=0x0300)
-add_compile_definitions(X86_FEATURES X86_SSE2 X86_SSSE3 X86_SSE42 HAVE_BUILTIN_CTZ HAVE_ZLIB WITH_GZFILEOP HAVE_ATTRIBUTE_ALIGNED MZ_ZIP_NO_CRYPTO _LARGEFILE64_SOURCE DISTORM_LIGHT RETROACHIEVEMENTS)
-
-# TODO: enable LTO for Release when ready.
-# add_compile_options($<$<CONFIG:Release>:-flto=thin>)
+add_compile_options(-fdelayed-template-parsing -Wno-incompatible-pointer-types)
+include_directories(SYSTEM ../Source ../Source/Project64-core ../RAInterface)
+include_directories(../Source/3rdParty/zlib ../Source/3rdParty ../Source/Project64)
+add_compile_definitions(HAVE_BUILTIN_CTZ HAVE_ZLIB WITH_GZFILEOP HAVE_ATTRIBUTE_ALIGNED MZ_ZIP_NO_CRYPTO _LARGEFILE64_SOURCE DISTORM_LIGHT RETROACHIEVEMENTS)
 
 add_library(luna SHARED
     ../Source/3rdParty/7zip/7zAlloc.c
@@ -114,13 +78,6 @@ add_library(luna SHARED
     ../Source/3rdParty/zlib/arch/generic/crc32_braid_c.c
     ../Source/3rdParty/zlib/arch/generic/crc32_fold_c.c
     ../Source/3rdParty/zlib/arch/generic/slide_hash_c.c
-    ../Source/3rdParty/zlib/arch/x86/adler32_sse42.c
-    ../Source/3rdParty/zlib/arch/x86/adler32_ssse3.c
-    ../Source/3rdParty/zlib/arch/x86/chunkset_sse2.c
-    ../Source/3rdParty/zlib/arch/x86/chunkset_ssse3.c
-    ../Source/3rdParty/zlib/arch/x86/compare256_sse2.c
-    ../Source/3rdParty/zlib/arch/x86/slide_hash_sse2.c
-    ../Source/3rdParty/zlib/arch/x86/x86_features.c
     ../Source/3rdParty/zlib/compress.c
     ../Source/3rdParty/zlib/cpu_features.c
     ../Source/3rdParty/zlib/crc32.c
@@ -352,10 +309,40 @@ add_library(luna SHARED
     ../RAInterface/RA_Interface.cpp
     wine_xdg_portal.c
     string_conv.c
-    portal.c
     pattern_parser.c
-    ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/luna.res
 )
+
+if(APPLE)
+    target_sources(luna PRIVATE
+        ../Source/3rdParty/zlib/arch/arm/adler32_neon.c
+        ../Source/3rdParty/zlib/arch/arm/arm_features.c
+        ../Source/3rdParty/zlib/arch/arm/chunkset_neon.c
+        ../Source/3rdParty/zlib/arch/arm/compare256_neon.c
+        ../Source/3rdParty/zlib/arch/arm/crc32_acle.c
+        ../Source/3rdParty/zlib/arch/arm/slide_hash_neon.c
+        ../Source/Project64-core/MemoryExceptionFilterArm64.cpp
+        portal_macos.m
+    )
+    target_compile_definitions(luna PRIVATE ARM_FEATURES ARM_NEON ARM_NEON_HASLD4 ARM_ACLE HAVE_ARM_ACLE_H HAVE_BUILTIN_CTZLL)
+    # Games depend on the exact results, the N64 has no fused operations. x64 is built without them too.
+    target_compile_options(luna PRIVATE -ffp-contract=off)
+    set_source_files_properties(portal_macos.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    # Carbon has its own LoadResource, ShowCursor and Sleep, so the first libraries have to be ours
+    target_link_libraries(luna PRIVATE dows::dows dows::user32 "-framework Cocoa")
+else()
+    target_sources(luna PRIVATE
+        ../Source/3rdParty/zlib/arch/x86/adler32_sse42.c
+        ../Source/3rdParty/zlib/arch/x86/adler32_ssse3.c
+        ../Source/3rdParty/zlib/arch/x86/chunkset_sse2.c
+        ../Source/3rdParty/zlib/arch/x86/chunkset_ssse3.c
+        ../Source/3rdParty/zlib/arch/x86/compare256_sse2.c
+        ../Source/3rdParty/zlib/arch/x86/slide_hash_sse2.c
+        ../Source/3rdParty/zlib/arch/x86/x86_features.c
+        portal.c
+    )
+    target_compile_definitions(luna PRIVATE X86_FEATURES X86_SSE2 X86_SSSE3 X86_SSE42)
+    target_link_libraries(luna PRIVATE PkgConfig::DBUS)
+endif()
 
 set(LUNA_JIT "sljit" CACHE STRING "Recompiler backend")
 set_property(CACHE LUNA_JIT PROPERTY STRINGS x86 sljit)
@@ -388,44 +375,17 @@ elseif(LUNA_JIT STREQUAL "sljit")
     target_compile_definitions(luna PRIVATE SLJIT_DEBUG=0)
 endif()
 
-add_executable(Project64 main.cpp)
-
-add_custom_command(
-    OUTPUT ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/luna.res
-    COMMAND env ASAN_OPTIONS=detect_leaks=0 ${CMAKE_SOURCE_DIR}/dows-release/wrc
-        -I${CMAKE_CURRENT_SOURCE_DIR}
-        -I${CMAKE_SOURCE_DIR}/dows-release/include
-        -I${CMAKE_SOURCE_DIR}/dows-release/idl
-        -o ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/luna.res
-        ${CMAKE_SOURCE_DIR}/../Source/Project64/UserInterface/UIResources.rc
-    DEPENDS ${CMAKE_SOURCE_DIR}/../Source/Project64/UserInterface/UIResources.rc
-    COMMENT "Compiling luna.rc with wrc"
-    VERBATIM
-)
-add_custom_target(luna_res ALL DEPENDS ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/luna.res)
 target_compile_definitions(luna PRIVATE UNICODE _UNICODE)
-target_link_libraries(Project64 PRIVATE dows)
-target_link_libraries(Project64 PRIVATE user32)
-target_link_libraries(Project64 PRIVATE win32u)
-target_link_libraries(Project64 PRIVATE gdi32)
-target_link_libraries(Project64 PRIVATE imm32)
-target_link_libraries(Project64 PRIVATE atlthunk)
-target_link_libraries(Project64 PRIVATE idl)
-target_link_libraries(Project64 PRIVATE ole32)
-target_link_libraries(Project64 PRIVATE oleaut32)
-target_link_libraries(Project64 PRIVATE combase)
-target_link_libraries(Project64 PRIVATE coml2)
-target_link_libraries(Project64 PRIVATE comctl32)
-target_link_libraries(Project64 PRIVATE SDL3)
-target_link_libraries(luna PRIVATE m)
-target_link_libraries(luna PRIVATE atl)
-target_link_libraries(luna PRIVATE PkgConfig::DBUS)
-target_link_options(luna PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/luna.sym")
+target_include_directories(luna PRIVATE ../Source)
+target_link_libraries(luna PRIVATE m dows::atl)
+# The reason why memcpy with fsrm was added is to try to avoid cases
+# when libc will decide to change its 'memcpy' implementation which is needed for mem filter.
+# Currently I do support AVX2 vector copy support but it is better to be more robust.
+dows_target(luna FSRM RPATH /rt SYM luna.sym RC ../Source/Project64/UserInterface/UIResources.rc RC_OPTIONS -I${CMAKE_SOURCE_DIR})
 
-target_link_directories(Project64 PRIVATE ${CMAKE_SOURCE_DIR}/dows-release/lib)
-target_link_directories(luna PRIVATE ${CMAKE_SOURCE_DIR}/dows-release)
-
-target_include_directories(luna PRIVATE ${CMAKE_SOURCE_DIR}/../Source)
-
-add_dependencies(luna luna_res)
-
+add_executable(Project64 main.cpp)
+target_link_libraries(Project64 PRIVATE
+    dows::dows dows::user32 dows::win32u dows::gdi32 dows::imm32 dows::atlthunk dows::idl
+    dows::ole32 dows::oleaut32 dows::combase dows::coml2 dows::comctl32 dows::SDL3
+)
+dows_target(Project64 FSRM RPATH /rt)

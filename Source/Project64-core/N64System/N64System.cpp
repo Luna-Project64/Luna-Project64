@@ -2945,8 +2945,15 @@ void CALL CN64System::NtscFrameRateChanged(CN64System * _this)
     _this->m_Limiter.SetNtscRate(g_Settings->LoadBool(Setting_NtscFrameRate));
 }
 
+#ifdef DOWS
+extern "C" void dows_thread_init();
+#endif
+
 void CN64System::StateSaverThread()
 {
+#ifdef DOWS
+    dows_thread_init();
+#endif
     std::unique_lock<std::mutex> lck(m_StatesMutex);
     while (true)
     {
