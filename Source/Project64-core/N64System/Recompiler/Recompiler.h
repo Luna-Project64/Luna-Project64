@@ -57,6 +57,7 @@ private:
     CRecompiler& operator=(const CRecompiler&);
 
     CCompiledFunc * CompileCode();
+    void DeleteFunctionTable(uint32_t VAddr);
 
     typedef struct
     {

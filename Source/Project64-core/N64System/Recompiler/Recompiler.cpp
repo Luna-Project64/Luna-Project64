@@ -1046,6 +1046,17 @@ CCompiledFunc * CRecompiler::CompileCode()
     return Func;
 }
 
+void CRecompiler::DeleteFunctionTable(uint32_t VAddr)
+{
+    PCCompiledFunc_TABLE & table = FunctionTable()[VAddr >> 12];
+    if (table)
+    {
+        WriteTrace(TraceRecompiler, TraceInfo, "Delete table (%X): Index = %d", table, VAddr >> 12);
+        delete[] table;
+        table = nullptr;
+    }
+}
+
 void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REASON Reason)
 {
     if (length <= 0)
@@ -1053,114 +1064,68 @@ void CRecompiler::ClearRecompCode_Phys(uint32_t Address, int length, REMOVE_REAS
         return;
     }
 
-    const bool UnProtect = g_System->bSMM_Protect() && Address < g_System->RdramSize();
-    if (UnProtect)
+    const bool InRdram = Address < g_System->RdramSize();
+    const bool InSpMemory = Address >= 0x04000000 && Address < 0x04002000;
+    uint32_t End = Address + length;
+    if (InRdram && g_System->bSMM_Protect())
     {
-        const uint32_t End = (Address + length + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
+        // The host can only unprotect whole pages, code left there would miss later writes
         Address &= ~(uint32_t)(HostPageSize - 1);
-        length = End - Address;
+        End = (End + (HostPageSize - 1)) & ~(uint32_t)(HostPageSize - 1);
     }
-
-    if (g_System->LookUpMode() == FuncFind_VirtualLookup)
+    if (InRdram && End > g_System->RdramSize())
     {
-        const uint32_t End = Address + length;
-        for (uint32_t Start = Address, Next; Start < End; Start = Next)
-        {
-            Next = std::min((Start & ~0xFFF) + 0x1000, End);
-            const int PageLength = Next - Start;
-            ClearRecompCode_Virt(Start + 0x80000000, PageLength, Reason);
-            ClearRecompCode_Virt(Start + 0xA0000000, PageLength, Reason);
+        g_Notify->BreakPoint(__FILE__, __LINE__);
+        End = g_System->RdramSize();
+    }
+    WriteTrace(TraceRecompiler, TraceInfo, "Address: %X End: %X Reason: %d", Address, End, Reason);
 
-            if (g_System->bUseTlb())
+    if (g_System->LookUpMode() == FuncFind_PhysicalLookup)
+    {
+        if (InRdram)
+        {
+            memset(JumpTable() + (Address >> 2), 0, ((End - Address + 3) >> 2) * sizeof(*JumpTable()));
+        }
+    }
+    else if (g_System->LookUpMode() == FuncFind_VirtualLookup)
+    {
+        for (uint32_t Page = Address & ~0xFFF; Page < End; Page += 0x1000)
+        {
+            DeleteFunctionTable(Page + 0x80000000);
+            DeleteFunctionTable(Page + 0xA0000000);
+
+            uint32_t VAddr, Index = 0;
+            while (g_System->bUseTlb() && g_TLB->PAddrToVAddr(Page, VAddr, Index))
             {
-                uint32_t VAddr, Index = 0;
-                while (g_TLB->PAddrToVAddr(Start, VAddr, Index))
-                {
-                    WriteTrace(TraceRecompiler, TraceInfo, "ClearRecompCode Vaddr %X  len: %d", VAddr, PageLength);
-                    ClearRecompCode_Virt(VAddr, PageLength, Reason);
-                }
+                DeleteFunctionTable(VAddr);
             }
         }
     }
-    else if (g_System->LookUpMode() == FuncFind_PhysicalLookup)
-    {
-        if (Address < g_System->RdramSize())
-        {
-            int ClearLen = ((length + 3) & ~3);
-            if (Address + ClearLen > g_System->RdramSize())
-            {
-                g_Notify->BreakPoint(__FILE__, __LINE__);
-                ClearLen = g_System->RdramSize() - Address;
-            }
-            WriteTrace(TraceRecompiler, TraceInfo, "Resetting jump table, Addr: %X  len: %d", Address, ClearLen);
-            memset(JumpTable() + (Address >> 2), 0, (ClearLen >> 2) * sizeof(*JumpTable()));
-        }
-        else
-        {
-            WriteTrace(TraceRecompiler, TraceInfo, "Ignoring reset of jump table, Addr: %X  len: %d", Address, ((length + 3) & ~3));
-        }
-    }
 
-    if (UnProtect)
+    if (g_System->bSMM_Protect() && (InRdram || InSpMemory))
     {
-        const uint32_t End = std::min(Address + length, g_System->RdramSize());
         m_MMU.UnProtectMemory(Address + 0x80000000, End + 0x80000000 - 1);
     }
 }
 
 void CRecompiler::ClearRecompCode_Virt(uint32_t Address, int length, REMOVE_REASON Reason)
 {
-    uint32_t AddressIndex, WriteStart;
-    int DataInBlock, DataToWrite, DataLeft;
-
-    switch (g_System->LookUpMode())
+    while (length > 0)
     {
-    case FuncFind_VirtualLookup:
-        AddressIndex = Address >> 0xC;
-        WriteStart = (Address & 0xFFC);
-        length = ((length + 3) & ~0x3);
-
-        DataInBlock = 0x1000 - WriteStart;
-        DataToWrite = length < DataInBlock ? length : DataInBlock;
-        DataLeft = length - DataToWrite;
-
+        const int PageLength = std::min(length, (int)(0x1000 - (Address & 0xFFF)));
+        if (g_System->LookUpMode() == FuncFind_VirtualLookup)
         {
-            PCCompiledFunc_TABLE & table = FunctionTable()[AddressIndex];
-            if (table)
-            {
-                WriteTrace(TraceRecompiler, TraceError, "Delete table (%X): Index = %d", table, AddressIndex);
-                delete table;
-                table = nullptr;
-
-                uint32_t PAddr = 0;
-                if (g_System->bSMM_Protect() && m_MMU.TranslateVaddr(Address, PAddr) && PAddr < g_System->RdramSize())
-                {
-                    // ON ARM64 we need to ensure that we are actually invalidating the whole 16k pages block
-                    ClearRecompCode_Phys(PAddr, DataToWrite, Reason);
-                }
-                else
-                {
-                    m_MMU.UnProtectMemory(Address, Address + length);
-                }
-            }
-
-            if (DataLeft > 0)
-            {
-                g_Notify->BreakPoint(__FILE__, __LINE__);
-            }
+            // The address may be unmapped already, or mapped by the RDB and not by the TLB
+            DeleteFunctionTable(Address);
         }
-        break;
-    case FuncFind_PhysicalLookup:
+
+        uint32_t PAddr;
+        if (m_MMU.TranslateVaddr(Address, PAddr))
         {
-            uint32_t pAddr = 0;
-            if (m_MMU.TranslateVaddr(Address, pAddr))
-            {
-                ClearRecompCode_Phys(pAddr, length, Reason);
-            }
+            ClearRecompCode_Phys(PAddr, PageLength, Reason);
         }
-        break;
-    default:
-        g_Notify->BreakPoint(__FILE__, __LINE__);
+        Address += PageLength;
+        length -= PageLength;
     }
 }
 
