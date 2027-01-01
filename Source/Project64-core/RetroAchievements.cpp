@@ -129,6 +129,12 @@ void RA_Init(HWND hMainWindow)
 {
     RA_SetLunaWinEscapeApi(GetLunaWinEscapeApi());
 
+#ifdef __APPLE__
+    CPath DataDirectory(g_Settings->LoadStringVal(Cmd_AppdataDirectory).c_str(), "");
+    DataDirectory.DirectoryCreate();
+    RA_SetLunaDataDirectory(DataDirectory);
+#endif
+
     // initialize the DLL
     RA_InitClient(hMainWindow, "LunaProject64", VERSION_LUNA);
     RA_SetConsoleID(N64);
