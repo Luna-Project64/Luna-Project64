@@ -2,20 +2,51 @@
 #include <Common/path.h>
 #include "GitHubUpdater.h"
 
-#ifndef DOWS
+// TODO: macOS needs a smarter updater
+#ifndef __APPLE__
 
 #include <Project64-core/VersionLuna.h>
 #include <shellapi.h>
 #include <winhttp.h>
+#ifdef DOWS
+#include <filesystem>
+#include <spawn.h>
+#include <unistd.h>
+#else
 #include "zlib/contrib/minizip/mz_strm.h"
+#endif
 
 #include "discord-rpc/rapidjson/document.h"
 
-#include <thread>
+#include <array>
 #include <sstream>
+#include <string>
+#include <thread>
 
 #define MAX_PATH_LENGTH 1024
 
+#ifdef DOWS
+static void TriggerUpdater(void)
+{
+    const std::filesystem::path directory = std::filesystem::read_symlink("/proc/self/exe").parent_path();
+    std::string updater = (directory / "LunaU").string();
+    std::string version = "v" VERSION_LUNA;
+    char* arguments[] = { updater.data(), version.data(), nullptr };
+
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attributes;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawnattr_init(&attributes);
+    posix_spawn_file_actions_addclosefrom_np(&actions, STDERR_FILENO + 1);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSID);
+    pid_t pid;
+    int error = posix_spawn(&pid, updater.c_str(), &actions, &attributes, arguments, environ);
+    posix_spawnattr_destroy(&attributes);
+    posix_spawn_file_actions_destroy(&actions);
+    if (error != 0)
+        MessageBox(NULL, L"Failed to create updater process.", L"Updater error", MB_OK);
+}
+#else
 static void TriggerUpdater(void)
 {
     STARTUPINFOA si;
@@ -91,6 +122,7 @@ static void TriggerUpdater(void)
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
 }
+#endif
 
 template<typename T>
 class ScopeExit
@@ -109,7 +141,11 @@ private:
 static std::string latestRelease(void)
 {
     LPCWSTR server = L"api.github.com";
+#ifdef DOWS
+    LPCWSTR resource = L"repos/Luna-Project64/Luna-Project64_Linux/releases/latest";
+#else
     LPCWSTR resource = L"repos/Luna-Project64/Luna-Project64/releases/latest";
+#endif
 
     HINTERNET hSession = WinHttpOpen(L"octokit.js/v5.0.3",
         WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
@@ -203,28 +239,28 @@ try
 
     rapidjson::Document doc;
     doc.Parse(latest.c_str());
+    if (!doc.IsObject() || !doc.HasMember("tag_name") || !doc["tag_name"].IsString())
+        return;
+
     std::string tag = doc["tag_name"].GetString();
+    if (tag.empty() || tag[0] != 'v')
+        return;
 
     tag.erase(0, 1); // Remove the leading 'v'
 
     std::istringstream tagStream(tag);
-    int versions[3];
-    int cursor = 0;
+    std::array<int, 3> latestVersion{};
+    size_t cursor = 0;
     std::string versionPart;
-    while (std::getline(tagStream, versionPart, '.'))
-    {
-        versions[cursor++] = std::stoi(versionPart);
-        if (cursor == 3)
-            break;
-    }
+    while (cursor < latestVersion.size() && std::getline(tagStream, versionPart, '.'))
+        latestVersion[cursor++] = std::stoi(versionPart);
 
-    if (cursor != 3)
+    if (cursor != latestVersion.size())
         return;
 
-    bool needUpdate = versions[0] > VERSION_LUNA_MAJOR
-                   || versions[1] > VERSION_LUNA_MINOR
-		           || versions[2] > VERSION_LUNA_PATCH;
-	
+    const std::array<int, 3> currentVersion{ VERSION_LUNA_MAJOR, VERSION_LUNA_MINOR, VERSION_LUNA_PATCH };
+    bool needUpdate = latestVersion > currentVersion;
+
     if (needUpdate)
     {
 		TriggerUpdater();
