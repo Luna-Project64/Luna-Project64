@@ -129,7 +129,7 @@ void RA_Init(HWND hMainWindow)
 {
     RA_SetLunaWinEscapeApi(GetLunaWinEscapeApi());
 
-#ifdef __APPLE__
+#ifdef DOWS
     CPath DataDirectory(g_Settings->LoadStringVal(Cmd_AppdataDirectory).c_str(), "");
     DataDirectory.DirectoryCreate();
     RA_SetLunaDataDirectory(DataDirectory);
