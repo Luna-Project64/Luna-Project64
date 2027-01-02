@@ -217,9 +217,13 @@ public:
     static OPCODE    & m_Opcode;
     static uint32_t  & m_JumpToLocation;
 
+    static bool m_CheckAlignment;
+
     static bool  MemoryBreakpoint();
 
 protected:
+    static bool  Misaligned(uint32_t Address, uint32_t Mask) { return m_CheckAlignment && (Address & Mask) != 0; }
+
     static void  SPECIAL();
     static void  REGIMM();
     static void  COP0();

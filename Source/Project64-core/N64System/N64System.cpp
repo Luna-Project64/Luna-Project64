@@ -1391,16 +1391,19 @@ void CN64System::ExecuteCPU()
 void CN64System::ExecuteInterpret()
 {
     SetActiveSystem();
+    R4300iOp::m_CheckAlignment = true;
     CInterpreterCPU::ExecuteCPU();
 }
 
 void CN64System::ExecuteRecompiler()
 {
+    R4300iOp::m_CheckAlignment = false;
     m_Recomp->Run();
 }
 
 void CN64System::ExecuteSyncCPU()
 {
+    R4300iOp::m_CheckAlignment = false;
     m_Recomp->Run();
 }
 

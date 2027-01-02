@@ -904,7 +904,7 @@ void R4300iOp32::LB()
 void R4300iOp32::LH()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 1) != 0)
+    if (Misaligned(Address, 1))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -954,7 +954,7 @@ void R4300iOp32::LWL()
 void R4300iOp32::LW()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1006,7 +1006,7 @@ void R4300iOp32::LBU()
 void R4300iOp32::LHU()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 1) != 0)
+    if (Misaligned(Address, 1))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1055,7 +1055,7 @@ void R4300iOp32::LWR()
 void R4300iOp32::LWU()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1081,7 +1081,7 @@ void R4300iOp32::LWU()
 void R4300iOp32::LL()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }

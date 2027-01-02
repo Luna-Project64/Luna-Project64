@@ -47,6 +47,7 @@ bool      & R4300iOp::m_TestTimer = NewLowStatic<bool>();
 uint32_t  & R4300iOp::m_NextInstruction = NewLowStatic<uint32_t>();
 OPCODE    & R4300iOp::m_Opcode = NewLowStatic<OPCODE>();
 uint32_t  & R4300iOp::m_JumpToLocation = NewLowStatic<uint32_t>();
+bool        R4300iOp::m_CheckAlignment = true;
 
 R4300iOp::Func R4300iOp::Jump_Opcode[64];
 R4300iOp::Func R4300iOp::Jump_Special[64];
@@ -1111,7 +1112,7 @@ void R4300iOp::LB()
 void R4300iOp::LH()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 1) != 0)
+    if (Misaligned(Address, 1))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1160,7 +1161,7 @@ void R4300iOp::LWL()
 void R4300iOp::LW()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1211,7 +1212,7 @@ void R4300iOp::LBU()
 void R4300iOp::LHU()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 1) != 0)
+    if (Misaligned(Address, 1))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1260,7 +1261,7 @@ void R4300iOp::LWR()
 void R4300iOp::LWU()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1303,7 +1304,7 @@ void R4300iOp::SB()
 void R4300iOp::SH()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 1) != 0)
+    if (Misaligned(Address, 1))
     {
         ADDRESS_ERROR_EXCEPTION(Address, false);
     }
@@ -1357,7 +1358,7 @@ void R4300iOp::SWL()
 void R4300iOp::SW()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, false);
     }
@@ -1513,7 +1514,7 @@ void R4300iOp::CACHE()
 void R4300iOp::LL()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1542,7 +1543,7 @@ void R4300iOp::LWC1()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (uint32_t)((int16_t)m_Opcode.offset);
     TEST_COP1_USABLE_EXCEPTION();
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1563,7 +1564,7 @@ void R4300iOp::LWC1()
 void R4300iOp::SC()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, false);
     }
@@ -1589,7 +1590,7 @@ void R4300iOp::SC()
 void R4300iOp::LD()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 7) != 0)
+    if (Misaligned(Address, 7))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1618,7 +1619,7 @@ void R4300iOp::LDC1()
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
 
     TEST_COP1_USABLE_EXCEPTION();
-    if ((Address & 7) != 0)
+    if (Misaligned(Address, 7))
     {
         ADDRESS_ERROR_EXCEPTION(Address, true);
     }
@@ -1640,7 +1641,7 @@ void R4300iOp::SWC1()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
     TEST_COP1_USABLE_EXCEPTION();
-    if ((Address & 3) != 0)
+    if (Misaligned(Address, 3))
     {
         ADDRESS_ERROR_EXCEPTION(Address, false);
     }
@@ -1669,7 +1670,7 @@ void R4300iOp::SDC1()
         return;
     }
 
-    if ((Address & 7) != 0)
+    if (Misaligned(Address, 7))
     {
         ADDRESS_ERROR_EXCEPTION(Address, false);
     }
@@ -1686,7 +1687,7 @@ void R4300iOp::SDC1()
 void R4300iOp::SD()
 {
     uint32_t Address = _GPR[m_Opcode.base].UW[0] + (int16_t)m_Opcode.offset;
-    if ((Address & 7) != 0)
+    if (Misaligned(Address, 7))
     {
         ADDRESS_ERROR_EXCEPTION(Address, false);
     }

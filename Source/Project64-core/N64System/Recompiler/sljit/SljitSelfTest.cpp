@@ -3,6 +3,7 @@
 
 #ifdef LUNA_JIT_COMPARE
 
+#include "FaultRedirect.h"
 #include "SljitHelpers.h"
 #include <Project64-core/N64System/Interpreter/InterpreterCPU.h>
 #include <Project64-core/N64System/Interpreter/InterpreterOps.h>
@@ -99,6 +100,8 @@ namespace
             auto Start = std::chrono::steady_clock::now();
             auto Elapsed = [&]() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - Start).count(); };
             uint64_t Tests = 0;
+            CheckPatchedAccesses();
+            CheckStrictAlignment();
             while (Elapsed() < Seconds / 2)
             {
                 for (size_t Op = 0; Op < OpCount; Op++)
@@ -253,7 +256,7 @@ namespace
             case Immediate: return I(Op.Code, Op.Code == 15 ? 0 : Source(), Target(), (uint32_t)RandomInteger());
             case Memory:
             case Memory1:
-                return I(Op.Code, Rand(2) ? DataPointer : UncachedPointer, Op.Kind == Memory ? Target() : FloatRegister(), (Rand(0x200) - 0x100) & ~(Op.Detail - 1));
+                return I(Op.Code, Rand(2) ? DataPointer : UncachedPointer, Op.Kind == Memory ? Target() : FloatRegister(), (Rand(0x200) - 0x100) & ~(Rand(4) == 0 ? 0 : Op.Detail - 1));
             case Float:
                 return 17u << 26 | Op.Detail << 21 | FloatRegister() << 16 | FloatRegister() << 11 | (Op.Code >= 48 ? 0 : FloatRegister() << 6) | Op.Code;
             case FloatMove: return 17u << 26 | Op.Code << 21 | (Op.Code < 4 ? Target() : Source()) << 16 | FloatRegister() << 11;
@@ -418,7 +421,77 @@ namespace
             return Output;
         }
 
-        void Check(const std::vector<uint32_t> & Code, const std::string & Name)
+        /*
+         * An access that polls a register is patched to always take its cold
+         * path, which then has to handle unaligned RDRAM like compiled code.
+         */
+        void CheckPatchedAccesses()
+        {
+            struct ACCESS
+            {
+                const char * Name;
+                uint32_t Op, Register;
+            };
+            static const ACCESS Accesses[] = { { "LH", 33, 0x14 }, { "LW", 35, 0x14 }, { "LWU", 39, 0x14 }, { "LD", 55, 0x18 }, { "LWC1", 49, 0x14 }, { "SW", 43, 0x14 } };
+            for (const ACCESS & Access : Accesses)
+            {
+                const std::vector<uint32_t> Code =
+                {
+                    I(9, HardwarePointer, 1, Access.Register),
+                    I(9, DataPointer, 3, 0x101),
+                    I(9, 0, 2, 2),
+                    I(9, 0, 4, FaultRedirect::FaultsBeforePatch + 6),
+                    I(Access.Op, 1, 6, 0),
+                    I(9, 4, 4, (uint32_t)-1),
+                    I(7, 4, 0, (uint32_t)-3),
+                    0,
+                    R(33, 3, 0, 1, 0),
+                    I(9, 2, 2, (uint32_t)-1),
+                    I(7, 2, 0, (uint32_t)-8),
+                    0,
+                };
+                const std::string Name = std::string("patched ") + Access.Name;
+                const Result Actual = Check(Code, Name);
+                if (!Actual.Finished)
+                {
+                    fprintf(stderr, "sljit test: %s raised an exception, cause %X\n", Name.c_str(), Actual.State.Cp0[13]);
+                    m_Failures[Name]++;
+                }
+            }
+        }
+
+        // The interpreter CPU still has to raise address errors
+        void CheckStrictAlignment()
+        {
+            const bool CheckAlignment = R4300iOp::m_CheckAlignment;
+            R4300iOp::m_CheckAlignment = true;
+            for (uint32_t Op : { 33, 35, 37, 39, 41, 43, 48, 49, 53, 55, 56, 57, 61, 63 })
+            {
+                CpuState State;
+                std::vector<uint8_t> Data;
+                RandomState(State, Data);
+                Restore(State);
+                g_MMU->SW_VAddr(CodeStart, I(Op, DataPointer, 6, 1));
+                g_Reg->m_PROGRAM_COUNTER = CodeStart;
+                R4300iOp::m_NextInstruction = NORMAL;
+                R4300iOp::m_TestTimer = false;
+                *g_NextTimer = TimerStart;
+                CInterpreterCPU::ExecuteOps(g_System->CountPerOp());
+
+                const bool Store = Op == 41 || Op == 43 || Op >= 56;
+                const uint32_t Cause = g_Reg->CAUSE_REGISTER;
+                if (Cause != (uint32_t)(Store ? EXC_WADE : EXC_RADE) || g_Reg->BAD_VADDR_REGISTER != DataStart + 0x801)
+                {
+                    fprintf(stderr, "sljit test: opcode %u did not raise an address error, cause %X\n", Op, Cause);
+                    m_Failures["strict alignment"]++;
+                }
+            }
+            R4300iOp::m_CheckAlignment = CheckAlignment;
+            R4300iOp::m_NextInstruction = NORMAL;
+        }
+
+        // Returns the result of the recompiler
+        Result Check(const std::vector<uint32_t> & Code, const std::string & Name)
         {
             const uint32_t EntryPC = CodeStart + m_Offset;
             uint32_t PC = EntryPC;
@@ -486,6 +559,7 @@ namespace
                 }
                 fputs(Difference.c_str(), stderr);
             }
+            return Actual;
         }
 
         std::mt19937_64 m_Random;
