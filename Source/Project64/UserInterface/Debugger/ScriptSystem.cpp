@@ -13,6 +13,15 @@
 #include <../RAInterface/RA_Interface.h>
 #endif
 
+static bool IsHardcoreActive()
+{
+#ifdef RETROACHIEVEMENTS
+    return RA_HardcoreModeIsActive() != 0;
+#else
+    return false;
+#endif
+}
+
 CScriptSystem::CScriptSystem(CDebuggerUI* debugger)
 {
 #ifndef DOWS
@@ -70,6 +79,12 @@ const char* CScriptSystem::APIScript()
 
 void CScriptSystem::RunScript(const char * path)
 {
+    if (IsHardcoreActive())
+    {
+        m_Debugger->Debug_LogScriptsWindow((std::string(path) + ": not started, hardcore mode is active\r\n").c_str());
+        return;
+    }
+
     CGuard guard(m_CS);
     CScriptInstance* scriptInstance = new CScriptInstance(m_Debugger);
     char* pathSaved = (char*)malloc(strlen(path)+1); // Freed via DeleteStoppedInstances
@@ -77,6 +92,15 @@ void CScriptSystem::RunScript(const char * path)
 
     m_RunningInstances.push_back({ pathSaved, scriptInstance });
     scriptInstance->Start(pathSaved);
+}
+
+void CScriptSystem::StopAllScripts()
+{
+    CGuard guard(m_CS);
+    for (INSTANCE_ENTRY& entry : m_RunningInstances)
+    {
+        entry.scriptInstance->RequestStop();
+    }
 }
 
 std::vector<std::string> CScriptSystem::LoadAutorunScripts()
@@ -123,17 +147,10 @@ void CScriptSystem::SetAutorunScript(const std::string& name, bool enabled)
 
 void CScriptSystem::RunAutorunScripts()
 {
-    if (!g_Settings->LoadBool(Debugger_Enabled))
+    if (!g_Settings->LoadBool(Debugger_Enabled) || IsHardcoreActive())
     {
         return;
     }
-
-#ifdef RETROACHIEVEMENTS
-    if (RA_HardcoreModeIsActive())
-    {
-        return;
-    }
-#endif
 
     for (const std::string& name : LoadAutorunScripts())
     {
@@ -184,7 +201,7 @@ INSTANCE_STATE CScriptSystem::GetInstanceState(const char* path)
 {
     CGuard guard(m_CS);
 
-    for (size_t i = 0; i < m_RunningInstances.size(); i++)
+    for (size_t i = m_RunningInstances.size(); i-- > 0;)
     {
         if (strcmp(m_RunningInstances[i].path, path) == 0)
         {
@@ -200,7 +217,7 @@ CScriptInstance* CScriptSystem::GetInstance(const char* path)
 {
     CGuard guard(m_CS);
 
-    for (size_t i = 0; i < m_RunningInstances.size(); i++)
+    for (size_t i = m_RunningInstances.size(); i-- > 0;)
     {
         if (strcmp(m_RunningInstances[i].path, path) == 0)
         {

@@ -99,13 +99,19 @@ void RA_IdentifyGame(const char* sFilename, uint8_t* pData, size_t nSize)
 
 static void __cdecl ResetEmulator()
 {
+    const bool hardcore = RA_HardcoreModeIsActive() != 0;
+
+    if (hardcore && g_Debugger)
+    {
+        ((CDebuggerUI*)g_Debugger)->Debug_Reset();
+        ((CDebuggerUI*)g_Debugger)->Debug_StopScripts();
+    }
+
     if (!g_BaseSystem)
         return;
 
-    if (RA_HardcoreModeIsActive())
+    if (hardcore)
     {
-        // close all of the debugger windows
-        ((CDebuggerUI*)g_Debugger)->Debug_Reset();
 
         // force cheats to be reapplied (hardcore mode will prevent)
         g_Enhancements->UpdateCheats();

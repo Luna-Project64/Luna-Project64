@@ -24,6 +24,8 @@ public:
     void SetAutorunScript(const std::string& name, bool enabled);
     void RunAutorunScripts();
 
+    void StopAllScripts();
+
     CriticalSection& HooksLock()
     {
         return m_HooksCS;

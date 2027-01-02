@@ -36,6 +36,7 @@ public:
 
 public:
     void Debug_Reset(void);
+    void Debug_StopScripts(void);
     void OpenMemoryDump(void);
     void OpenMemoryWindow(void);
     void Debug_ShowMemoryLocation(uint32_t Address, bool VAddr);

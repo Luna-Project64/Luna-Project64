@@ -354,7 +354,6 @@ LRESULT CDebugScripts::OnScriptListItemChanged(NMHDR* pNMHDR)
 {
     NMLISTVIEW* lpStateChange = reinterpret_cast<NMLISTVIEW*>(pNMHDR);
 
-    // Rebuilding the list also changes check states
     if (!m_bRefreshingList && lpStateChange->iItem != -1 &&
         ((lpStateChange->uNewState ^ lpStateChange->uOldState) & LVIS_STATEIMAGEMASK))
     {

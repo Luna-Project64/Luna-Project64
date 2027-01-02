@@ -2,6 +2,7 @@
 
 #include "stdafx.h"
 #include <3rdParty/duktape/duktape.h>
+#include <atomic>
 
 #ifndef DOWS
 #include <winsock2.h>
@@ -73,6 +74,8 @@ public:
 
     void Start(char* path);
     void ForceStop();
+    void RequestStop();
+    bool StopRequested() const { return m_StopRequested; }
     void Invoke(void* heapptr, uint32_t param = 0);
     void Invoke2(void* heapptr, uint32_t param = 0, uint32_t param2 = 0);
     INSTANCE_STATE GetState();
@@ -99,6 +102,7 @@ private:
     CScriptSystem*      m_ScriptSystem;
 
     INSTANCE_STATE      m_State;
+    std::atomic<bool>   m_StopRequested{ false };
 
     static DWORD CALLBACK StartThread(CScriptInstance* _this);
     void StartScriptProc();
@@ -114,6 +118,7 @@ private:
 
     void IoInit();
     void IoShutdown();
+    void WakeEventLoop();
     void IoCancelListener(IOLISTENER* lpListener);
     void IoReleaseAsyncFile(const IOFD& iofd);
     bool IoIssueConnect(IOLISTENER* lpListener, const void* addr, int addrLen);
@@ -144,7 +149,6 @@ private:
 
 #ifdef DOWS
     int                 m_WakeFd[2]; // Interrupts poll() when a close is requested from another thread
-    void WakeEventLoop();
     bool HasListeners(HANDLE fd);
     void CloseAsyncFileAt(size_t index);
 #else

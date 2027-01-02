@@ -79,9 +79,7 @@ void CScriptHook::InvokeByAddressInRange_MaskedOpcode(uint32_t pc, uint32_t opco
 
 void CScriptHook::InvokeByAddressInRange_GPRValue(uint32_t pc)
 {
-    int nCallbacks = m_Callbacks.size();
-
-    for (int i = 0; i < nCallbacks; i++)
+    for (size_t i = 0; i < m_Callbacks.size(); i++)
     {
         uint32_t startAddress = m_Callbacks[i].param;
         uint32_t endAddress = m_Callbacks[i].param2;
@@ -109,8 +107,7 @@ void CScriptHook::InvokeByAddressInRange_GPRValue(uint32_t pc)
 
 void CScriptHook::InvokeAll()
 {
-    int nCallbacks = m_Callbacks.size();
-    for (int i = 0; i < nCallbacks; i++)
+    for (size_t i = 0; i < m_Callbacks.size(); i++)
     {
         m_Callbacks[i].scriptInstance->Invoke(m_Callbacks[i].heapptr);
     }

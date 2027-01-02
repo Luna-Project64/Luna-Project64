@@ -2977,10 +2977,11 @@ typedef FILE duk_file;
 #define DUK_USE_EXEC_INDIRECT_BOUND_CHECK
 #endif
 
-#undef DUK_USE_EXEC_TIMEOUT_CHECK
-#if defined(DUK_OPT_EXEC_TIMEOUT_CHECK)
-#define DUK_USE_EXEC_TIMEOUT_CHECK(udata)  DUK_OPT_EXEC_TIMEOUT_CHECK((udata))
+#if defined(__cplusplus)
+extern "C"
 #endif
+int ScriptStopRequested(void *scriptInstance);
+#define DUK_USE_EXEC_TIMEOUT_CHECK(udata)  ScriptStopRequested((udata))
 
 #undef DUK_USE_EXTSTR_FREE
 #if defined(DUK_OPT_EXTERNAL_STRINGS) && defined(DUK_OPT_EXTSTR_FREE)
@@ -3079,13 +3080,7 @@ typedef FILE duk_file;
 #undef DUK_USE_HSTRING_EXTDATA
 #endif
 
-#if defined(DUK_OPT_INTERRUPT_COUNTER)
 #define DUK_USE_INTERRUPT_COUNTER
-#elif defined(DUK_OPT_NO_INTERRUPT_COUNTER)
-#undef DUK_USE_INTERRUPT_COUNTER
-#else
-#undef DUK_USE_INTERRUPT_COUNTER
-#endif
 
 #if defined(DUK_OPT_JC)
 #define DUK_USE_JC

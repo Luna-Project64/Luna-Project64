@@ -58,7 +58,7 @@ CScriptInstance::CScriptInstance(CDebuggerUI* debugger)
     m_Debugger = debugger;
     m_State = STATE_STARTED;
     m_hThread = nullptr;
-    m_Ctx = duk_create_heap_default();
+    m_Ctx = duk_create_heap(nullptr, nullptr, nullptr, this, nullptr);
     m_ScriptSystem = m_Debugger->ScriptSystem();
     m_NextListenerId = 0;
     IoInit();
@@ -90,6 +90,18 @@ void CScriptInstance::ForceStop()
         CleanUp();
         SetState(STATE_STOPPED);
     }
+}
+
+// Only signals the script: taking m_CS here could wait on a callback that never returns
+void CScriptInstance::RequestStop()
+{
+    m_StopRequested = true;
+    WakeEventLoop();
+}
+
+extern "C" int ScriptStopRequested(void* scriptInstance)
+{
+    return static_cast<CScriptInstance*>(scriptInstance)->StopRequested();
 }
 
 duk_context* CScriptInstance::DukContext()
@@ -145,7 +157,7 @@ void CScriptInstance::StartScriptProc()
         return;
     }
 
-    if (m_TempPath)
+    if (m_TempPath && !m_StopRequested)
     {
         CPath FullPath(g_Settings->LoadStringVal(Cmd_AppdataDirectory));
         FullPath.AppendDirectory("Scripts");
@@ -156,6 +168,12 @@ void CScriptInstance::StartScriptProc()
 
         if (scriptresult != 0)
         {
+            if (m_StopRequested)
+            {
+                ForceStop();
+                return;
+            }
+
             const char* errorText = duk_safe_to_string(ctx, -1);
             //MessageBox(nullptr, duk_safe_to_string(ctx, -1), "Script error", MB_OK | MB_ICONWARNING);
             m_Debugger->Debug_LogScriptsWindow((scriptName + ": " + errorText + "\r\n").c_str());
@@ -187,7 +205,7 @@ void CScriptInstance::StartEventLoop()
     SetState(STATE_RUNNING);
 
     // TODO: interrupt with an APC when an event is removed and event count is 0
-    while (HaveEvents())
+    while (!m_StopRequested && HaveEvents())
     {
         IOLISTENER* lpListener;
         EVENT_STATUS status = WaitForEvent(&lpListener);
@@ -296,7 +314,7 @@ void CScriptInstance::InvokeListenerCallback(IOLISTENER* lpListener)
 {
     CGuard guard(m_CS);
 
-    if (lpListener->callback == nullptr)
+    if (lpListener->callback == nullptr || m_StopRequested)
     {
         return;
     }
@@ -339,7 +357,7 @@ void CScriptInstance::InvokeListenerCallback(IOLISTENER* lpListener)
 
     duk_int_t status = duk_pcall(m_Ctx, nargs);
 
-    if (status != DUK_EXEC_SUCCESS)
+    if (status != DUK_EXEC_SUCCESS && !m_StopRequested)
     {
         const char* msg = duk_safe_to_string(m_Ctx, -1);
         MessageBox(nullptr, stdstr(msg).ToUTF16().c_str(), L"Script error", MB_OK | MB_ICONWARNING);
@@ -451,12 +469,17 @@ const char* CScriptInstance::EvalFile(const char* jsPath)
 void CScriptInstance::Invoke(void* heapptr, uint32_t param)
 {
     CGuard guard(m_CS);
+    if (m_StopRequested)
+    {
+        return;
+    }
+
     duk_push_heapptr(m_Ctx, heapptr);
     duk_push_uint(m_Ctx, param);
 
     duk_int_t status = duk_pcall(m_Ctx, 1);
 
-    if (status != DUK_EXEC_SUCCESS)
+    if (status != DUK_EXEC_SUCCESS && !m_StopRequested)
     {
         const char* errorText = duk_safe_to_string(m_Ctx, -1);
         m_Debugger->Debug_LogScriptsWindow(errorText);
@@ -469,13 +492,18 @@ void CScriptInstance::Invoke(void* heapptr, uint32_t param)
 void CScriptInstance::Invoke2(void* heapptr, uint32_t param, uint32_t param2)
 {
     CGuard guard(m_CS);
+    if (m_StopRequested)
+    {
+        return;
+    }
+
     duk_push_heapptr(m_Ctx, heapptr);
     duk_push_uint(m_Ctx, param);
     duk_push_uint(m_Ctx, param2);
 
     duk_int_t status = duk_pcall(m_Ctx, 2);
 
-    if (status != DUK_EXEC_SUCCESS)
+    if (status != DUK_EXEC_SUCCESS && !m_StopRequested)
     {
         const char* errorText = duk_safe_to_string(m_Ctx, -1);
         m_Debugger->Debug_LogScriptsWindow(errorText);

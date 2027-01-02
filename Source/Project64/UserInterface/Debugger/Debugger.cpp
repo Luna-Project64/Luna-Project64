@@ -209,6 +209,11 @@ void CDebuggerUI::Debug_Reset(void)
     }
 }
 
+void CDebuggerUI::Debug_StopScripts(void)
+{
+    m_ScriptSystem->StopAllScripts();
+}
+
 void CDebuggerUI::OpenMemoryDump()
 {
 #ifdef RETROACHIEVEMENTS

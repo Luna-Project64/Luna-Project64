@@ -49,6 +49,11 @@ void CScriptInstance::IoShutdown()
     }
 }
 
+void CScriptInstance::WakeEventLoop()
+{
+    PostQueuedCompletionStatus(m_hIOCompletionPort, 0, 0, nullptr);
+}
+
 CScriptInstance::EVENT_STATUS
 CScriptInstance::WaitForEvent(IOLISTENER** lpListener)
 {
@@ -76,6 +81,11 @@ CScriptInstance::WaitForEvent(IOLISTENER** lpListener)
     }
 
     *lpListener = (IOLISTENER*)lpUsedOverlap;
+
+    if (lpUsedOverlap == nullptr)
+    {
+        return EVENT_STATUS_INTERRUPTED;
+    }
 
     (*lpListener)->dataLen = nBytesTransferred;
 
