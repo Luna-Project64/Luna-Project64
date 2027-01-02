@@ -1,8 +1,10 @@
 #pragma once
 #include <Project64-core/Debugger.h>
+#include <Common/CriticalSection.h>
 #include <Common/SyncEvent.h>
 #include <Project64-core/Settings/DebugSettings.h>
 #include "DebugMMU.h"
+#include <string>
 
 class CDumpMemory;
 class CDebugMemoryView;
@@ -45,6 +47,8 @@ public:
     void OpenScriptsWindow(void);
     void Debug_LogScriptsWindow(const char* text);
     void Debug_ClearScriptsWindow(void);
+    std::string AttachScriptConsole(void);
+    void DetachScriptConsole(void);
     void Debug_RefreshScriptsWindow(void);
     void Debug_RefreshSymbolsWindow(void);
     void OpenSymbolsWindow(void);
@@ -113,6 +117,10 @@ private:
     CCPULog             * m_CPULog;
 
     SyncEvent m_StepEvent;
+
+    CriticalSection m_ScriptLogCS;
+    std::string m_ScriptLog;
+    bool m_ScriptConsoleAttached = false;
 
     void HandleCPUException(void);
     void HandleCartToRamDMA(void);

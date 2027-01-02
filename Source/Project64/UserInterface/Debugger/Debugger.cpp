@@ -355,8 +355,40 @@ void CDebuggerUI::Debug_RefreshScriptsWindow()
     }
 }
 
+std::string CDebuggerUI::AttachScriptConsole()
+{
+    CGuard guard(m_ScriptLogCS);
+    m_ScriptConsoleAttached = true;
+    std::string log;
+    log.swap(m_ScriptLog);
+    return log;
+}
+
+void CDebuggerUI::DetachScriptConsole()
+{
+    CGuard guard(m_ScriptLogCS);
+    m_ScriptConsoleAttached = false;
+}
+
 void CDebuggerUI::Debug_LogScriptsWindow(const char* text)
 {
+    {
+        // Not held while printing: the console thread needs it to detach
+        CGuard guard(m_ScriptLogCS);
+        if (!m_ScriptConsoleAttached)
+        {
+            const size_t MaxLogSize = 256 * 1024;
+            m_ScriptLog += text;
+            if (m_ScriptLog.size() > MaxLogSize)
+            {
+                const size_t start = m_ScriptLog.size() - MaxLogSize / 2;
+                const size_t lineEnd = m_ScriptLog.find('\n', start);
+                m_ScriptLog.erase(0, lineEnd == std::string::npos ? start : lineEnd + 1);
+            }
+            return;
+        }
+    }
+
     if (m_Scripts != nullptr)
     {
         m_Scripts->ConsolePrint(text);
@@ -365,6 +397,11 @@ void CDebuggerUI::Debug_LogScriptsWindow(const char* text)
 
 void CDebuggerUI::Debug_ClearScriptsWindow()
 {
+    {
+        CGuard guard(m_ScriptLogCS);
+        m_ScriptLog.clear();
+    }
+
     if (m_Scripts != nullptr)
     {
         m_Scripts->ConsoleClear();

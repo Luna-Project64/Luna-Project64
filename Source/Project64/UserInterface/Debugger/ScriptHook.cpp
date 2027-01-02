@@ -7,6 +7,7 @@
 int CScriptHook::Add(CScriptInstance* scriptInstance, void* heapptr, uint32_t param, uint32_t param2,
     uint32_t param3, uint32_t param4, bool bOnce)
 {
+    CGuard guard(m_ScriptSystem->HooksLock());
     JSCALLBACK jsCallback;
     jsCallback.scriptInstance = scriptInstance;
     jsCallback.heapptr = heapptr;
@@ -117,6 +118,7 @@ void CScriptHook::InvokeAll()
 
 void CScriptHook::RemoveById(int callbackId)
 {
+    CGuard guard(m_ScriptSystem->HooksLock());
     int nCallbacks = m_Callbacks.size();
     for (int i = 0; i < nCallbacks; i++)
     {
@@ -131,6 +133,7 @@ void CScriptHook::RemoveById(int callbackId)
 
 void CScriptHook::RemoveByParam(uint32_t param)
 {
+    CGuard guard(m_ScriptSystem->HooksLock());
     int nCallbacks = m_Callbacks.size();
     for (int i = 0; i < nCallbacks; i++)
     {
@@ -145,6 +148,7 @@ void CScriptHook::RemoveByParam(uint32_t param)
 
 void CScriptHook::RemoveByInstance(CScriptInstance* scriptInstance)
 {
+    CGuard guard(m_ScriptSystem->HooksLock());
     int lastIndex = m_Callbacks.size() - 1;
     for (int i = lastIndex; i >= 0; i--)
     {
@@ -158,6 +162,7 @@ void CScriptHook::RemoveByInstance(CScriptInstance* scriptInstance)
 
 bool CScriptHook::HasContext(CScriptInstance* scriptInstance)
 {
+    CGuard guard(m_ScriptSystem->HooksLock());
     for (size_t i = 0; i < m_Callbacks.size(); i++)
     {
         if (m_Callbacks[i].scriptInstance == scriptInstance)

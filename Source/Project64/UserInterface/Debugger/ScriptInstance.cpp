@@ -12,14 +12,24 @@
 #endif
 
 vector<CScriptInstance*> CScriptInstance::Cache;
+CriticalSection CScriptInstance::CacheCS;
+
+static duk_ret_t ReturnFalse(duk_context* ctx)
+{
+    duk_set_top(ctx, 0);
+    duk_push_boolean(ctx, false);
+    return 1;
+}
 
 void CScriptInstance::CacheInstance(CScriptInstance* _this)
 {
+    CGuard guard(CacheCS);
     Cache.push_back(_this);
 }
 
 void CScriptInstance::UncacheInstance(CScriptInstance* _this)
 {
+    CGuard guard(CacheCS);
     for (size_t i = 0; i < Cache.size(); i++)
     {
         if (Cache[i] == _this)
@@ -32,6 +42,7 @@ void CScriptInstance::UncacheInstance(CScriptInstance* _this)
 
 CScriptInstance* CScriptInstance::FetchInstance(duk_context* ctx)
 {
+    CGuard guard(CacheCS);
     for (size_t i = 0; i < Cache.size(); i++)
     {
         if (Cache[i]->DukContext() == ctx)
@@ -45,6 +56,8 @@ CScriptInstance* CScriptInstance::FetchInstance(duk_context* ctx)
 CScriptInstance::CScriptInstance(CDebuggerUI* debugger)
 {
     m_Debugger = debugger;
+    m_State = STATE_STARTED;
+    m_hThread = nullptr;
     m_Ctx = duk_create_heap_default();
     m_ScriptSystem = m_Debugger->ScriptSystem();
     m_NextListenerId = 0;
@@ -137,6 +150,7 @@ void CScriptInstance::StartScriptProc()
         CPath FullPath(g_Settings->LoadStringVal(Cmd_AppdataDirectory));
         FullPath.AppendDirectory("Scripts");
 		FullPath.SetName(m_TempPath);
+        const std::string scriptName = m_TempPath;
         duk_int_t scriptresult = duk_peval_file(ctx, FullPath);
         m_TempPath = nullptr;
 
@@ -144,8 +158,7 @@ void CScriptInstance::StartScriptProc()
         {
             const char* errorText = duk_safe_to_string(ctx, -1);
             //MessageBox(nullptr, duk_safe_to_string(ctx, -1), "Script error", MB_OK | MB_ICONWARNING);
-            m_Debugger->Debug_LogScriptsWindow(errorText);
-            m_Debugger->Debug_LogScriptsWindow("\r\n");
+            m_Debugger->Debug_LogScriptsWindow((scriptName + ": " + errorText + "\r\n").c_str());
             SetState(STATE_STOPPED);
             return;
         }
@@ -669,12 +682,22 @@ duk_ret_t CScriptInstance::js_RemoveCallback(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_GetPCVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     duk_push_uint(ctx, g_Reg->m_PROGRAM_COUNTER);
     return 1;
 }
 
 duk_ret_t CScriptInstance::js_SetPCVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     uint32_t val = duk_to_uint32(ctx, 0);
     g_Reg->m_PROGRAM_COUNTER = val;
     duk_pop_n(ctx, 1);
@@ -683,6 +706,11 @@ duk_ret_t CScriptInstance::js_SetPCVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_GetLOVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     bool bUpper = duk_get_boolean(ctx, 0) != 0;
     duk_pop_n(ctx, 1);
 
@@ -700,6 +728,11 @@ duk_ret_t CScriptInstance::js_GetLOVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_SetLOVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     bool bUpper = duk_get_boolean(ctx, 0) != 0;
     uint32_t val = duk_to_uint32(ctx, 1);
 
@@ -719,6 +752,11 @@ duk_ret_t CScriptInstance::js_SetLOVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_GetHIVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     bool bUpper = duk_get_boolean(ctx, 0) != 0;
     duk_pop_n(ctx, 1);
 
@@ -736,6 +774,11 @@ duk_ret_t CScriptInstance::js_GetHIVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_SetHIVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     bool bUpper = duk_get_boolean(ctx, 0) != 0;
     uint32_t val = duk_to_uint32(ctx, 1);
     duk_pop_n(ctx, 2);
@@ -754,6 +797,11 @@ duk_ret_t CScriptInstance::js_SetHIVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_GetGPRVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     int nargs = duk_get_top(ctx);
     int regnum = duk_to_int(ctx, 0);
     bool bUpper = false;
@@ -779,6 +827,11 @@ duk_ret_t CScriptInstance::js_GetGPRVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_SetGPRVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     int regnum = duk_to_int(ctx, 0);
     bool bUpper = duk_to_boolean(ctx, 1) != 0;
     uint32_t val = duk_to_uint32(ctx, 2);
@@ -798,6 +851,11 @@ duk_ret_t CScriptInstance::js_SetGPRVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_GetFPRVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     int nargs = duk_get_top(ctx);
     int regnum = duk_to_int(ctx, 0);
     bool bDouble = false;
@@ -822,6 +880,11 @@ duk_ret_t CScriptInstance::js_GetFPRVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_SetFPRVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     int regnum = duk_to_int(ctx, 0);
     bool bDouble = duk_to_boolean(ctx, 1) != 0;
     duk_double_t val = duk_to_number(ctx, 2);
@@ -841,12 +904,22 @@ duk_ret_t CScriptInstance::js_SetFPRVal(duk_context* ctx)
 
 duk_ret_t CScriptInstance::js_GetCauseVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     duk_push_uint(ctx, g_Reg->FAKE_CAUSE_REGISTER);
     return 1;
 }
 
 duk_ret_t CScriptInstance::js_SetCauseVal(duk_context* ctx)
 {
+    if (g_Reg == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     uint32_t val = duk_to_uint32(ctx, 0);
 
     g_Reg->FAKE_CAUSE_REGISTER = val;
@@ -1230,6 +1303,11 @@ duk_ret_t CScriptInstance::js_MsgBox(duk_context* ctx)
 // Return zero-terminated string from RAM
 duk_ret_t CScriptInstance::js_GetRDRAMString(duk_context* ctx)
 {
+    if (g_MMU == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     CScriptInstance* _this = FetchInstance(ctx);
 
     // (address[, maxLen])
@@ -1277,6 +1355,11 @@ duk_ret_t CScriptInstance::js_GetRDRAMString(duk_context* ctx)
 // Return zero-terminated string from ROM
 duk_ret_t CScriptInstance::js_GetROMString(duk_context* ctx)
 {
+    if (g_Rom == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     // (address[, maxLen])
     int nargs = duk_get_top(ctx);
     uint32_t address = duk_get_uint(ctx, 0);
@@ -1327,6 +1410,11 @@ duk_ret_t CScriptInstance::js_GetROMString(duk_context* ctx)
 // Return zero-terminated string from ROM
 duk_ret_t CScriptInstance::js_GetROMBlock(duk_context* ctx)
 {
+    if (g_Rom == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     uint32_t address = duk_get_uint(ctx, 0);
     uint32_t size = duk_get_uint(ctx, 1);
 
@@ -1363,8 +1451,13 @@ duk_ret_t CScriptInstance::js_BreakHere(duk_context* /*ctx*/)
     return 1;
 }
 
-duk_ret_t CScriptInstance::js_Pause(duk_context* /*ctx*/)
+duk_ret_t CScriptInstance::js_Pause(duk_context* ctx)
 {
+    if (g_System == nullptr)
+    {
+        return ReturnFalse(ctx);
+    }
+
     g_System->Pause();
     return 1;
 }

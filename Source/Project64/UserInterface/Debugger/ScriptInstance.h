@@ -157,6 +157,7 @@ private:
 
     // Lookup list of CScriptInstance instances for static js_* functions
     static vector<CScriptInstance*> Cache;
+    static CriticalSection CacheCS;
     static void CacheInstance(CScriptInstance* _this);
     static void UncacheInstance(CScriptInstance* _this);
     static CScriptInstance* FetchInstance(duk_context* ctx);

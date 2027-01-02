@@ -86,6 +86,7 @@ private:
     CStatusBarCtrl m_StatusBar;
     std::string m_SelectedScriptName;
     std::string m_BaseDir;
+    bool m_bRefreshingList;
 
     HANDLE m_hQuitScriptDirWatchEvent;
     HANDLE m_hScriptDirWatchThread;
@@ -95,6 +96,7 @@ private:
     void StopSelected();
     void ToggleSelected();
     void EditSelected();
+    void ToggleAutorunSelected();
     void RefreshStatus();
     void ConsoleCopy();
 
@@ -156,6 +158,7 @@ public:
     END_DLGRESIZE_MAP()
 
     BEGIN_TOOLTIP_MAP()
+        TOOLTIP(IDC_SCRIPT_LIST, "Checked scripts run when the emulator starts")
         TOOLTIP(IDC_CLEAR_BTN, "Clear console output")
         TOOLTIP(IDC_COPY_BTN, "Copy console output to the clipboard")
         TOOLTIP(IDC_RUN_BTN, "Run selected script")

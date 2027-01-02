@@ -5,6 +5,14 @@
 #include "ScriptInstance.h"
 #include "ScriptHook.h"
 
+#include <Common/path.h>
+#include <Project64-core/Settings/SettingType/SettingsType-Application.h>
+#include <algorithm>
+
+#ifdef RETROACHIEVEMENTS
+#include <../RAInterface/RA_Interface.h>
+#endif
+
 CScriptSystem::CScriptSystem(CDebuggerUI* debugger)
 {
 #ifndef DOWS
@@ -69,6 +77,77 @@ void CScriptSystem::RunScript(const char * path)
 
     m_RunningInstances.push_back({ pathSaved, scriptInstance });
     scriptInstance->Start(pathSaved);
+}
+
+std::vector<std::string> CScriptSystem::LoadAutorunScripts()
+{
+    std::vector<std::string> scripts;
+    for (int32_t i = 0;; i++)
+    {
+        std::string name;
+        if (!UISettingsLoadStringIndex(DebuggerUI_AutorunScriptIndex, i, name) || name.empty())
+        {
+            return scripts;
+        }
+        scripts.push_back(name);
+    }
+}
+
+bool CScriptSystem::IsAutorunScript(const std::string& name)
+{
+    const std::vector<std::string> scripts = LoadAutorunScripts();
+    return std::find(scripts.begin(), scripts.end(), name) != scripts.end();
+}
+
+void CScriptSystem::SetAutorunScript(const std::string& name, bool enabled)
+{
+    std::vector<std::string> scripts = LoadAutorunScripts();
+    const size_t oldCount = scripts.size();
+
+    scripts.erase(std::remove(scripts.begin(), scripts.end(), name), scripts.end());
+    if (enabled)
+    {
+        scripts.push_back(name);
+    }
+
+    for (size_t i = 0; i < scripts.size(); i++)
+    {
+        UISettingsSaveStringIndex(DebuggerUI_AutorunScriptIndex, (int32_t)i, scripts[i]);
+    }
+    for (size_t i = scripts.size(); i < oldCount; i++)
+    {
+        UISettingsDeleteSettingIndex(DebuggerUI_AutorunScriptIndex, (int32_t)i);
+    }
+    CSettingTypeApplication::Flush();
+}
+
+void CScriptSystem::RunAutorunScripts()
+{
+    if (!g_Settings->LoadBool(Debugger_Enabled))
+    {
+        return;
+    }
+
+#ifdef RETROACHIEVEMENTS
+    if (RA_HardcoreModeIsActive())
+    {
+        return;
+    }
+#endif
+
+    for (const std::string& name : LoadAutorunScripts())
+    {
+        CPath scriptPath(g_Settings->LoadStringVal(Cmd_AppdataDirectory));
+        scriptPath.AppendDirectory("Scripts");
+        scriptPath.SetName(name.c_str());
+
+        if (!scriptPath.Exists())
+        {
+            m_Debugger->Debug_LogScriptsWindow(("[Autorun: " + name + " not found]\r\n").c_str());
+            continue;
+        }
+        RunScript(name.c_str());
+    }
 }
 
 void CScriptSystem::StopScript(const char* path)

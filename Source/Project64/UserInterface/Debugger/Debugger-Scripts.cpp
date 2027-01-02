@@ -8,6 +8,7 @@
 CDebugScripts::CDebugScripts(CDebuggerUI* debugger) :
     CDebugDialog<CDebugScripts>(debugger),
     CToolTipDialog<CDebugScripts>(),
+    m_bRefreshingList(false),
     m_hQuitScriptDirWatchEvent(nullptr),
     m_hScriptDirWatchThread(nullptr)
 {
@@ -36,9 +37,9 @@ LRESULT CDebugScripts::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
     m_ScriptList.Attach(GetDlgItem(IDC_SCRIPT_LIST));
     m_ScriptList.AddColumn(L"Status", 0);
     m_ScriptList.AddColumn(L"Script", 1);
-    m_ScriptList.SetColumnWidth(0, 16);
+    m_ScriptList.SetColumnWidth(0, 20 + GetSystemMetrics(SM_CXMENUCHECK));
     m_ScriptList.SetColumnWidth(1, LVSCW_AUTOSIZE_USEHEADER);
-    m_ScriptList.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
+    m_ScriptList.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER | LVS_EX_CHECKBOXES);
     m_ScriptList.ModifyStyle(LVS_OWNERDRAWFIXED, 0, 0);
 
     m_EvalEdit.Attach(GetDlgItem(IDC_EVAL_EDIT));
@@ -56,6 +57,8 @@ LRESULT CDebugScripts::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 
     RefreshList();
 
+    m_ConsoleEdit.AppendText(stdstr(m_Debugger->AttachScriptConsole()).ToUTF16().c_str());
+
     LoadWindowPos();
     WindowCreated();
 
@@ -66,6 +69,7 @@ LRESULT CDebugScripts::OnInitDialog(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*l
 
 LRESULT CDebugScripts::OnDestroy(void)
 {
+    m_Debugger->DetachScriptConsole();
     SetEvent(m_hQuitScriptDirWatchEvent);
     WaitForSingleObject(m_hScriptDirWatchThread, INFINITE);
     CloseHandle(m_hQuitScriptDirWatchEvent);
@@ -207,6 +211,9 @@ LRESULT CDebugScripts::OnClicked(WORD /*wNotifyCode*/, WORD wID, HWND /*hWndCtl*
     case ID_POPUP_SCRIPT_EDIT:
         EditSelected();
         break;
+    case ID_POPUP_SCRIPT_AUTORUN:
+        ToggleAutorunSelected();
+        break;
     case IDC_CLEAR_BTN:
         ConsoleClear();
         break;
@@ -227,6 +234,14 @@ LRESULT CDebugScripts::OnScriptListDblClicked(NMHDR* pNMHDR)
     int nItem = pIA->iItem;
 
     if (nItem == -1)
+    {
+        return 0;
+    }
+
+    LVHITTESTINFO hitTest = {};
+    hitTest.pt = pIA->ptAction;
+    m_ScriptList.HitTest(&hitTest);
+    if (hitTest.flags == LVHT_ONITEMSTATEICON)
     {
         return 0;
     }
@@ -286,6 +301,11 @@ LRESULT CDebugScripts::OnScriptListRClicked(NMHDR* pNMHDR)
         EnableMenuItem(hPopupMenu, ID_POPUP_STOP, MF_DISABLED | MF_GRAYED);
     }
     
+    if (m_Debugger->ScriptSystem()->IsAutorunScript(m_SelectedScriptName))
+    {
+        CheckMenuItem(hPopupMenu, ID_POPUP_SCRIPT_AUTORUN, MF_CHECKED);
+    }
+
     POINT mouse;
     GetCursorPos(&mouse);
     TrackPopupMenu(hPopupMenu, TPM_LEFTALIGN, mouse.x, mouse.y, 0, m_hWnd, nullptr);
@@ -333,6 +353,17 @@ LRESULT CDebugScripts::OnScriptListCustomDraw(NMHDR* pNMHDR)
 LRESULT CDebugScripts::OnScriptListItemChanged(NMHDR* pNMHDR)
 {
     NMLISTVIEW* lpStateChange = reinterpret_cast<NMLISTVIEW*>(pNMHDR);
+
+    // Rebuilding the list also changes check states
+    if (!m_bRefreshingList && lpStateChange->iItem != -1 &&
+        ((lpStateChange->uNewState ^ lpStateChange->uOldState) & LVIS_STATEIMAGEMASK))
+    {
+        wchar_t name[MAX_PATH];
+        m_ScriptList.GetItemText(lpStateChange->iItem, 1, name, MAX_PATH);
+        m_Debugger->ScriptSystem()->SetAutorunScript(stdstr().FromUTF16(name),
+            m_ScriptList.GetCheckState(lpStateChange->iItem) != FALSE);
+    }
+
     if ((lpStateChange->uNewState ^  lpStateChange->uOldState) & LVIS_SELECTED)
     {
         if (lpStateChange->iItem == -1)
@@ -395,6 +426,7 @@ LRESULT CDebugScripts::OnRefreshList(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*
         return FALSE;
     }
 
+    m_bRefreshingList = true;
     m_ScriptList.SetRedraw(false);
     m_ScriptList.DeleteAllItems();
 
@@ -421,10 +453,12 @@ LRESULT CDebugScripts::OnRefreshList(UINT /*uMsg*/, WPARAM /*wParam*/, LPARAM /*
 
         m_ScriptList.AddItem(nItem, 0, statusIcon);
         m_ScriptList.SetItemText(nItem, 1, scriptFileName.ToUTF16().c_str());
+        m_ScriptList.SetCheckState(nItem, m_Debugger->ScriptSystem()->IsAutorunScript(scriptFileName));
         nItem++;
     } while (FullPath.FindNext());
 
     m_ScriptList.SetRedraw(true);
+    m_bRefreshingList = false;
     m_ScriptList.Invalidate();
 
     if (nIndex >= 0)
@@ -487,6 +521,18 @@ void CDebugScripts::ToggleSelected()
 void CDebugScripts::EditSelected()
 {
     ShellExecuteA(NULL, "edit", m_SelectedScriptName.c_str(), NULL, m_BaseDir.c_str(), SW_SHOWNORMAL);
+}
+
+void CDebugScripts::ToggleAutorunSelected()
+{
+    if (m_SelectedScriptName.empty())
+    {
+        return;
+    }
+
+    CScriptSystem* scriptSystem = m_Debugger->ScriptSystem();
+    scriptSystem->SetAutorunScript(m_SelectedScriptName, !scriptSystem->IsAutorunScript(m_SelectedScriptName));
+    RefreshList();
 }
 
 // Console input

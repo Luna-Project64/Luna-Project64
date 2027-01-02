@@ -7,6 +7,7 @@
 #include "Settings/UISettings.h"
 
 #include "UserInterface/MainWindow.h"
+#include "UserInterface/Debugger/ScriptSystem.h"
 
 #define MAX_PATH_LENGTH 1024
 
@@ -105,6 +106,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPSTR /*lps
         {
             WelcomeScreen().DoModal();
         }
+
+        Debugger.ScriptSystem()->RunAutorunScripts();
 
         bool isROMLoaded = false;
 

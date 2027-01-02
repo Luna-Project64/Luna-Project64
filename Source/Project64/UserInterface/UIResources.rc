@@ -2117,6 +2117,8 @@ BEGIN
         MENUITEM "Run",                         ID_POPUP_RUN
         MENUITEM "Stop",                        ID_POPUP_STOP
         MENUITEM "Edit",                        ID_POPUP_SCRIPT_EDIT
+        MENUITEM SEPARATOR
+        MENUITEM "Run at startup",              ID_POPUP_SCRIPT_AUTORUN
     END
 END
 

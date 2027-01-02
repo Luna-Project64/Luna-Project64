@@ -73,6 +73,7 @@ enum UISettingID
     DebuggerUI_SymbolsPos,
     DebuggerUI_TLBPos,
     DebuggerUI_ExceptionBPPos,
+    DebuggerUI_AutorunScriptIndex,
 
     Rdn_NotesUser,
     Rdn_Color,

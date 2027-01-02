@@ -88,6 +88,7 @@ void RegisterUISettings (void)
     AddUISetting(DebuggerUI_SymbolsPos, new CSettingTypeApplication("Debugger UI", "Symbols Pos", Default_None));
     AddUISetting(DebuggerUI_TLBPos, new CSettingTypeApplication("Debugger UI", "TLB Pos", Default_None));
     AddUISetting(DebuggerUI_ExceptionBPPos, new CSettingTypeApplication("Debugger UI", "Exception BP Pos", Default_None));
+    AddUISetting(DebuggerUI_AutorunScriptIndex, new CSettingTypeApplicationIndex("Debugger UI", "Autorun Script", Default_None));
 }
 
 float DPIScale(void) 

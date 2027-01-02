@@ -20,7 +20,18 @@ public:
 
     const char* APIScript();
 
+    bool IsAutorunScript(const std::string& name);
+    void SetAutorunScript(const std::string& name, bool enabled);
+    void RunAutorunScripts();
+
+    CriticalSection& HooksLock()
+    {
+        return m_HooksCS;
+    }
+
 private:
+    static std::vector<std::string> LoadAutorunScripts();
+
     typedef struct {
         const char* hookId;
         CScriptHook* cbList;
@@ -48,11 +59,12 @@ private:
     CScriptHook* m_HookFrameDrawn;
 
     CriticalSection m_CS;
+    CriticalSection m_HooksCS;
 
     void RegisterHook(const char* hookId, CScriptHook* cbList); // Associate string ID with callback list
     void UnregisterHooks();
 
-    HDC m_ScreenDC;
+    HDC m_ScreenDC = nullptr;
 
     int m_NextCallbackId;
 
