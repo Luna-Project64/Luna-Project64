@@ -11,7 +11,7 @@ class CPlugins;
 class ROMBROWSER_FIELDS
 {
     stdstr m_Name;
-    size_t m_Pos, m_DefaultPos;
+    int    m_Pos, m_DefaultPos;
     int    m_ID;
     uint32_t  m_ColWidth;
     LanguageStringID  m_LangID;
@@ -35,7 +35,7 @@ public:
         }
     }
     inline LPCSTR Name(void) const { return m_Name.c_str(); }
-    inline size_t Pos(void) const { return m_Pos; }
+    inline int    Pos(void) const { return m_Pos; }
     inline bool   PosChanged(void) const { return m_PosChanged; }
     inline int    ID(void) const { return m_ID; }
     inline int    ColWidth(void) const { return m_ColWidth; }
