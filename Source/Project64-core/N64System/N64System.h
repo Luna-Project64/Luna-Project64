@@ -119,6 +119,14 @@ private:
     static bool EmulationStarting(CThread * thread);
     static void StartEmulationThead();
 
+    enum class LoadStateResult
+    {
+        Loaded,
+        Failed,
+        Declined,
+    };
+    LoadStateResult LoadStateFile(const char * FileName);
+
     void   ExecuteCPU();
     void   RefreshScreen();
     void   DumpSyncErrors(CN64System * SecondCPU);

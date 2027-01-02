@@ -2226,9 +2226,10 @@ bool CN64System::LoadState()
     }
     if ((g_Settings->LoadDword(Setting_AutoZipInstantSave) && ZipFileName.Exists()) || FileName.Exists())
     {
-        if (LoadState(FileName))
+        const LoadStateResult Result = LoadStateFile(FileName);
+        if (Result != LoadStateResult::Failed)
         {
-            return true;
+            return Result == LoadStateResult::Loaded;
         }
     }
     CPath NewFileName = FileName;
@@ -2242,20 +2243,20 @@ bool CN64System::LoadState()
     {
         FileName.SetNameExtension(stdstr_f("%s.pj", g_Settings->LoadStringVal(Game_GameName).c_str()).c_str());
     }
-    bool Result = LoadState(FileName);
-    WriteTrace(TraceN64System, TraceDebug, "Done (res: %s)", Result ? "True" : "False");
-    if (Result == false)
+    LoadStateResult Result = LoadStateFile(FileName);
+    WriteTrace(TraceN64System, TraceDebug, "Done (res: %s)", Result == LoadStateResult::Loaded ? "True" : "False");
+    if (Result == LoadStateResult::Failed)
     {
         if (g_Settings->LoadDword(Setting_AutoZipInstantSave))
         {
-            Result = LoadState(ZipFileName);
+            Result = LoadStateFile(ZipFileName);
         }
         else
         {
-            Result = LoadState(NewFileName);
+            Result = LoadStateFile(NewFileName);
         }
     }
-    return Result;
+    return Result == LoadStateResult::Loaded;
 }
 
 bool CN64System::LoadState(CPath& path, std::shared_ptr<MemoryState> state)
@@ -2390,6 +2391,11 @@ bool CN64System::LoadState(CPath& path, std::shared_ptr<MemoryState> state)
 
 bool CN64System::LoadState(const char * FileName)
 {
+    return LoadStateFile(FileName) == LoadStateResult::Loaded;
+}
+
+CN64System::LoadStateResult CN64System::LoadStateFile(const char * FileName)
+{
     WriteTrace(TraceN64System, TraceDebug, "(%s): Start", FileName);
 
     HighResTimeStamp Start = m_Limiter.Now();
@@ -2448,7 +2454,8 @@ bool CN64System::LoadState(const char * FileName)
                         memcmp(&LoadHeader[0x20], g_Disk->GetDiskAddressID(), 0x20) != 0) &&
                         !g_Notify->AskYesNoQuestion(g_Lang->GetString(MSG_SAVE_STATE_HEADER).c_str()))
                     {
-                        return false;
+                        unzClose(file);
+                        return LoadStateResult::Declined;
                     }
                 }
                 else
@@ -2456,7 +2463,8 @@ bool CN64System::LoadState(const char * FileName)
                     if (memcmp(LoadHeader, g_Rom->GetRomAddress(), 0x40) != 0 &&
                         !g_Notify->AskYesNoQuestion(g_Lang->GetString(MSG_SAVE_STATE_HEADER).c_str()))
                     {
-                        return false;
+                        unzClose(file);
+                        return LoadStateResult::Declined;
                     }
                 }
                 Reset(false, true);
@@ -2521,14 +2529,14 @@ bool CN64System::LoadState(const char * FileName)
         if (!hSaveFile.IsOpen())
         {
             g_Notify->DisplayMessage(3, stdstr_f("%s %s", GS(MSG_UNABLED_LOAD_STATE), FileName).c_str());
-            return false;
+            return LoadStateResult::Failed;
         }
         hSaveFile.SeekToBegin();
 
         hSaveFile.Read(&Value, sizeof(Value));
         if (Value != SaveID_0)
         {
-            return false;
+            return LoadStateResult::Failed;
         }
 
         hSaveFile.Read(&SaveRDRAMSize, sizeof(SaveRDRAMSize));
@@ -2543,7 +2551,7 @@ bool CN64System::LoadState(const char * FileName)
                 memcmp(&LoadHeader[0x20], g_Disk->GetDiskAddressID(), 0x20) != 0) &&
                 !g_Notify->AskYesNoQuestion(g_Lang->GetString(MSG_SAVE_STATE_HEADER).c_str()))
             {
-                return false;
+                return LoadStateResult::Declined;
             }
         }
         else
@@ -2551,7 +2559,7 @@ bool CN64System::LoadState(const char * FileName)
             if (memcmp(LoadHeader, g_Rom->GetRomAddress(), 0x40) != 0 &&
                 !g_Notify->AskYesNoQuestion(g_Lang->GetString(MSG_SAVE_STATE_HEADER).c_str()))
             {
-                return false;
+                return LoadStateResult::Declined;
             }
         }
         Reset(false, true);
@@ -2692,7 +2700,7 @@ bool CN64System::LoadState(const char * FileName)
     m_Limiter.Reset();
     m_Limiter.AdjustTime(End - Start);
 
-    return true;
+    return LoadStateResult::Loaded;
 }
 
 void CN64System::DisplayRSPListCount()
